@@ -1,0 +1,7 @@
+../Core/Src/nilm_acq.c:104:13:NILM_ProcessHalf	10
+../Core/Src/nilm_acq.c:182:19:NILM_Start	5
+../Core/Src/nilm_acq.c:218:19:NILM_GetBlock	1
+../Core/Src/nilm_acq.c:233:10:NILM_GetOverrunCount	1
+../Core/Src/nilm_acq.c:242:6:HAL_ADC_ConvHalfCpltCallback	2
+../Core/Src/nilm_acq.c:250:6:HAL_ADC_ConvCpltCallback	2
+../Core/Src/nilm_acq.c:258:6:HAL_ADC_ErrorCallback	2

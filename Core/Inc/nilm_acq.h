@@ -1,0 +1,65 @@
+/**
+  ******************************************************************************
+  * @file    nilm_acq.h
+  * @brief   NILM 아날로그 프론트엔드 수집 모듈 (공개 API)
+  *
+  *  하는 일:
+  *   - TIM3 트리거로 ADC1+ADC2 듀얼 동시 샘플링 (GPDMA 순환 전송)
+  *   - ADC 원시값 -> 실제 전압[V] / 전류[A] 보정
+  *   - 클리핑 감지 + 전류 2단 레인지(ADC_low/ADC_high) 자동 선택
+  *   - 60Hz 한 주기(256샘플) 단위의 블록으로 묶어 메인 루프에 전달
+  ******************************************************************************
+  */
+#ifndef __NILM_ACQ_H
+#define __NILM_ACQ_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include "main.h"
+#include <stdint.h>
+
+/* 샘플링 주파수: TIM3 = 240MHz / 15625 = 15,360Hz = 60Hz x 256
+ * 즉 계통 한 주기당 정확히 256샘플이 나오도록 설계된 값.
+ * (실제로는 nilm_dsp의 PLL이 계통 주파수를 따라가며 ARR을 미세 조정한다) */
+#define NILM_FS_HZ           15360.0f
+#define NILM_BLOCK_SAMPLES   256u     /* 블록 1개 = 계통 1주기 분량 */
+
+/* 각 샘플의 전류값이 어느 경로에서 왔는지 표시 */
+typedef enum
+{
+  NILM_RANGE_LOW  = 0u,   /* ADC_low  사용: 고이득 경로 (작은 전류, 고분해능) */
+  NILM_RANGE_HIGH = 1u,   /* ADC_high 사용: 저이득 경로 (큰 전류)             */
+  NILM_RANGE_OVER = 2u    /* 두 경로 모두 클리핑: 측정 범위 초과(포화값 저장) */
+} NILM_Range;
+
+/* 계통 1주기 분량의 보정 완료 데이터.
+ * ISR(DMA 완료 콜백)이 채우고, 메인 루프가 NILM_GetBlock()으로 가져간다. */
+typedef struct
+{
+  float    voltage[NILM_BLOCK_SAMPLES]; /* 계통 전압 [V] (부호 있음)          */
+  float    current[NILM_BLOCK_SAMPLES]; /* 1차측(부하) 전류 [A] (부호 있음)   */
+  uint8_t  range[NILM_BLOCK_SAMPLES];   /* 샘플별 사용 경로 (NILM_Range 값)   */
+  uint16_t clip_low_count;              /* ADC_low  가 클리핑된 샘플 수       */
+  uint16_t clip_high_count;             /* ADC_high 까지 클리핑된 샘플 수     */
+  uint16_t clip_volt_count;             /* ADC_V(전압)가 클리핑된 샘플 수     */
+  uint32_t seq;                         /* 블록 순번 (누락 확인용)            */
+} NILM_Block;
+
+/* ADC 캘리브레이션 -> 듀얼 DMA 모드 설정 -> ADC+DMA 시작 -> TIM3 시작.
+ * 모든 MX_..._Init() 이후에 호출할 것. */
+HAL_StatusTypeDef NILM_Start(void);
+
+/* 가장 최근에 완성된 블록을 반환. 새 블록이 없으면 NULL.
+ * 반환된 버퍼는 "다음다음" 블록이 완성될 때까지 유효하다(더블 버퍼). */
+const NILM_Block *NILM_GetBlock(void);
+
+/* 메인 루프가 못 따라가서 버려진 블록의 누적 개수 (0이어야 정상) */
+uint32_t NILM_GetOverrunCount(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* __NILM_ACQ_H */
