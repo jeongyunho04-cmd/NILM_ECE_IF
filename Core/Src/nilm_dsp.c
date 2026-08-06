@@ -137,6 +137,18 @@ void NILM_DSP_Init(void)
   }
   /* PLL의 기준점: CubeMX가 설정한 명목 ARR을 기억해 둔다 */
   s_arr_nom = (float)__HAL_TIM_GET_AUTORELOAD(&htim3);
+
+  /* 실측해 둔 레인지별 위상 교정값을 넣는다(nilm_dsp.h 주석에 출처 있음).
+   * 0은 "미교정"이라 건너뛴다 - 그래야 cal_applied가 교정된 레인지만
+   * 표시한다. 이후 USER 버튼 교정을 하면 그 결과가 이 값을 덮는다.       */
+  if (NILM_CAL_DEFAULT_LOW_DEG != 0.0f)
+  {
+    NILM_DSP_SetPhaseCalDeg(NILM_RANGE_LOW, NILM_CAL_DEFAULT_LOW_DEG);
+  }
+  if (NILM_CAL_DEFAULT_HIGH_DEG != 0.0f)
+  {
+    NILM_DSP_SetPhaseCalDeg(NILM_RANGE_HIGH, NILM_CAL_DEFAULT_HIGH_DEG);
+  }
 }
 
 /* 한 블록의 빈 1..N_HARM DFT: out[h] = (2/N) x sum x[n]*e^(-j*2pi*h*n/N).
