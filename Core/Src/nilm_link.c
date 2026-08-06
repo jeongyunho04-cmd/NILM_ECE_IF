@@ -1299,6 +1299,15 @@ uint32_t NILM_Link_GetQueueDepth(void)
   return s_q_count;
 }
 
+/* 큐에 있는 것 중 "이미 보냈고 ACK를 기다리는" 장 수.
+ * 윈도우를 쓰면서 프레임을 보낼 때 큐에서 빼지 않게 됐으므로,
+ * GetQueueDepth() 는 "대기 + 미확인"의 합이다. 둘을 나눠 봐야
+ * 링크가 밀린 것인지(대기가 큼) ACK가 늦은 것인지(미확인이 큼) 갈린다.  */
+uint32_t NILM_Link_GetInflight(void)
+{
+  return s_win_n;
+}
+
 uint32_t NILM_Link_GetQueuePeak(void)
 {
   return s_q_peak;

@@ -241,10 +241,18 @@ int main(void)
          *                                     ESP / WiFi 되돌아오는 길이 문제다
          * lost = 수신 링버퍼 넘침. 0이 아니면 메인 루프가 너무 오래 붙잡혀
          *        도착한 ACK를 우리가 흘린 것이다.                          */
-        printf("[link] up  baud=%6lu q=%lu/%lu resent=%lu drop=%lu recon=%lu"
-               " rx=%lu lost=%lu\r\n",
+        /* q=<대기>+<미확인>/<최대>.
+         * 윈도우를 쓰면서 보낼 때 큐에서 빼지 않으므로 둘을 나눠 찍는다:
+         *   대기가 크다   -> 링크가 생산 속도를 못 따라감
+         *   미확인이 크다 -> 보내긴 했는데 ACK가 안 돌아옴
+         * 정상 정상상태는 대기 0, 미확인 1이다(항상 한 장은 떠 있으므로). */
+        unsigned long q_all = (unsigned long)NILM_Link_GetQueueDepth();
+        unsigned long q_fly = (unsigned long)NILM_Link_GetInflight();
+        printf("[link] up  baud=%6lu q=%lu+%lu/%lu resent=%lu drop=%lu"
+               " recon=%lu rx=%lu lost=%lu\r\n",
                (unsigned long)NILM_Link_GetBaud(),
-               (unsigned long)NILM_Link_GetQueueDepth(),
+               q_all - q_fly,
+               q_fly,
                (unsigned long)NILM_Link_GetQueuePeak(),
                (unsigned long)NILM_Link_GetResentCount(),
                (unsigned long)NILM_Link_GetDropCount(),
