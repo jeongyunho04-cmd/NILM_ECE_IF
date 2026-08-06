@@ -54,7 +54,29 @@
       "Bash(git add *)",
       "Bash(git commit -m '@ *)",
       "Bash(git check-ignore *)",
-      "Bash(PYTHONIOENCODING=utf-8 python gaps.py \"D:/stm project/NILM_AI/data/nilm_20260806_132724.csv\")"
+      "Bash(PYTHONIOENCODING=utf-8 python gaps.py \"D:/stm project/NILM_AI/data/nilm_20260806_132724.csv\")",
+      "Bash(python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/analyze_link.py\" data/nilm_20260806_183416.csv data/nilm_20260806_183209.csv data/nilm_20260806_163625.csv)",
+      "Bash(PYTHONIOENCODING=utf-8 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/correlate.py\" data/nilm_20260806_183416.csv)",
+      "Bash(PYTHONIOENCODING=utf-8 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/analyze_link.py\" data/nilm_20260806_120245.csv data/nilm_20260806_123825.csv data/nilm_20260806_124536.csv data/nilm_20260806_130611.csv data/nilm_20260806_130951.csv data/nilm_20260806_132001.csv data/nilm_20260806_132724.csv)",
+      "Bash(PYTHONIOENCODING=utf-8 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/gaps.py\")",
+      "Bash(PYTHONIOENCODING=utf-8 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/correlate.py\" data/nilm_20260806_185252.csv)",
+      "Bash(awk 'NR%12==2')",
+      "Bash(PYTHONIOENCODING=utf-8 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/analyze_link.py\" data/nilm_20260806_105504.csv)",
+      "PowerShell(netsh wlan show interfaces)",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/analyze_link.py\" data/nilm_20260806_185252.csv)",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/lag.py\" data/nilm_20260806_185252.csv)",
+      "Bash(awk -F, '!seen[$3]++')",
+      "Bash(python -c \"import py_compile,sys; py_compile.compile\\('nilm_receiver.py', doraise=True\\); print\\('구문 OK'\\)\")",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 90 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_ack_v4.py\")",
+      "Bash(sort -k6)",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/analyze_link.py\" data/nilm_20260806_215714.csv)",
+      "Bash(awk -F, 'NR==1{next} !seen[$3]++ {print $1, $2, $3}' data/nilm_20260806_215714.csv)",
+      "Bash(awk '$3>=368 && $3<=384')",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/lag.py\" data/nilm_20260806_215714.csv)",
+      "Bash(awk -F, 'NR>1 && $2==\"0.000000\" {print $1, \"seq=\"$3}' data/nilm_20260806_215714.csv)",
+      "Bash(awk -F, 'NR>1 && $2==\"0.000000\"' data/nilm_20260806_215714.csv)",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python -c ' *)",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_crc_recovery.py\")"
     ]
   }
 }

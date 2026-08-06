@@ -323,16 +323,33 @@ static uint32_t     s_drop;          /* 못 보내고 버린 프레임 수      
 static uint32_t     s_reconnects;    /* 재접속 시도 횟수                 */
 static uint32_t     s_baud_reprobe;  /* 다른 보레이트에서 찾은 횟수      */
 
-static volatile bool s_ack_seen;     /* 마지막 확인 이후 ACK가 왔나      */
+static volatile bool s_ack_seen;     /* 떠 있는 프레임의 ACK가 왔나      */
+static volatile bool s_ack_alive;    /* 늦은/중복 ACK - 생존 신호만      */
+
+/* ACK(0x06 + seq u32 LE) 조립용 슬라이딩 창.
+ *
+ * 상태머신 대신 마지막 5바이트를 늘 들고 다니며 맞춰 본다. ACK 방향으로
+ * 바이트가 하나 유실돼도 다음 ACK에서 정렬이 저절로 돌아온다 - 고정 길이
+ * 상태머신이었다면 한 번 어긋난 뒤 계속 어긋난다.
+ * 오탐은 창 5바이트가 "0x06 + 지금 기다리는 seq"와 정확히 일치해야 하므로
+ * 사실상 불가능하다(우연히 맞을 확률 2^-32).
+ * ISR이 아니라 Poll(메인 컨텍스트)에서만 만지므로 volatile이 아니다.      */
+static uint8_t s_ack_win[NILM_LINK_ACK_SIZE];
 
 /* 송신 큐 진행 상태. 큐 본체는 아래 5)에 있지만 enter_state(ST_UP)가
  * 여기를 먼저 되돌려야 해서 앞에 선언한다.                              */
 static bool          s_inflight;     /* head를 내보내고 ACK 기다리는 중  */
 static uint8_t       s_retry;        /* 같은 프레임을 다시 보낸 횟수     */
 static uint32_t      s_ack_t0;       /* 마지막으로 ACK를 받은 시각       */
+static uint32_t      s_last_ack_seq; /* 마지막으로 인정한 ACK의 seq      */
+static bool          s_last_ack_ok;  /* s_last_ack_seq 가 유효한가       */
 
 static void enter_state(link_state_t st);
 static void link_tx_pump(void);   /* 정의는 아래 5) 뒤 - Poll이 먼저 온다 */
+
+/* 지금 ACK를 기다리는 프레임의 seq. 큐가 아래에 있어서 앞당겨 선언한다.
+ * s_inflight 가 거짓이면 기다리는 것이 없다는 뜻으로 false를 준다.        */
+static bool inflight_seq(uint32_t *out);
 
 /* CubeMX가 USART1_TX용 GPDMA 채널을 PERIPH_TO_MEMORY + 주소증가 없음으로
  * 만들어 둔다(요청 방향과 소스 증가가 둘 다 틀렸다). 그대로 두면 같은
@@ -566,9 +583,14 @@ static void enter_state(link_state_t st)
       /* 큐는 비우지 않는다 - 재접속 동안 쌓인 프레임을 그대로 이어서
        * 내보내야 데이터가 안 끊긴다. 전송 진행 상태만 되돌린다.          */
       s_ack_seen    = false;
+      s_ack_alive   = false;
       s_inflight    = false;
       s_retry       = 0u;
       s_ack_t0      = HAL_GetTick();
+      /* 새 연결이므로 ACK 창과 "마지막 ACK"는 버린다. 이전 연결의 꼬리
+       * 바이트가 남아 엉뚱한 seq로 맞춰지는 것을 막는다.                 */
+      memset(s_ack_win, 0, sizeof(s_ack_win));
+      s_last_ack_ok = false;
       break;
 
     case ST_WAIT_RETRY:
@@ -691,6 +713,24 @@ static uint8_t  s_q_peak;            /* 최대 적재량 (여유 확인용)     
 static uint32_t s_inflight_t0;       /* 그 프레임을 밀기 시작한 시각       */
 static uint32_t s_resent;            /* 누적 재전송 수                     */
 
+/* 프레임 안의 seq 위치: 헤더 5B 다음이 페이로드이고, 그 첫 필드가 seq다
+ * (build_frame 의 NILM_WireSlow.seq). 수신기도 같은 자리를 읽는다.        */
+#define NILM_LINK_SEQ_OFF        5u
+
+static bool inflight_seq(uint32_t *out)
+{
+  if (!s_inflight || (s_q_count == 0u))
+  {
+    return false;
+  }
+  const uint8_t *f = s_q[s_q_head];
+  *out = ((uint32_t)f[NILM_LINK_SEQ_OFF])
+       | ((uint32_t)f[NILM_LINK_SEQ_OFF + 1u] << 8)
+       | ((uint32_t)f[NILM_LINK_SEQ_OFF + 2u] << 16)
+       | ((uint32_t)f[NILM_LINK_SEQ_OFF + 3u] << 24);
+  return true;
+}
+
 static uint16_t crc16_ccitt(const uint8_t *p, uint32_t n)
 {
   uint16_t crc = 0xFFFFu;
@@ -800,6 +840,10 @@ HAL_StatusTypeDef NILM_Link_Init(void)
   s_retry        = 0u;
   s_resent       = 0u;
   s_ack_t0       = HAL_GetTick();
+  s_ack_seen     = false;
+  s_ack_alive    = false;
+  s_last_ack_ok  = false;
+  memset(s_ack_win, 0, sizeof(s_ack_win));
 
   if (fix_tx_dma_config() != HAL_OK)
   {
@@ -834,9 +878,34 @@ void NILM_Link_Poll(void)
   {
     if (s_state == ST_UP)
     {
-      if ((uint8_t)b == (uint8_t)NILM_LINK_ACK_BYTE)
+      /* 창을 한 칸 밀고 새 바이트를 끝에 넣는다 -> 늘 "마지막 5바이트" */
+      for (uint32_t i = 0u; i < (NILM_LINK_ACK_SIZE - 1u); i++)
       {
-        s_ack_seen = true;
+        s_ack_win[i] = s_ack_win[i + 1u];
+      }
+      s_ack_win[NILM_LINK_ACK_SIZE - 1u] = (uint8_t)b;
+
+      if (s_ack_win[0] == (uint8_t)NILM_LINK_ACK_BYTE)
+      {
+        uint32_t seq = ((uint32_t)s_ack_win[1])
+                     | ((uint32_t)s_ack_win[2] << 8)
+                     | ((uint32_t)s_ack_win[3] << 16)
+                     | ((uint32_t)s_ack_win[4] << 24);
+        uint32_t want;
+
+        if (inflight_seq(&want) && (seq == want))
+        {
+          s_ack_seen = true;          /* 떠 있는 그 프레임이 도착했다 */
+        }
+        else if (s_last_ack_ok && (seq == s_last_ack_seq))
+        {
+          /* 이미 큐에서 뺀 프레임에 대한 ACK다. 늦게 온 것이거나, 우리가
+           * 재전송한 중복에 수신기가 응답한 것이다. 큐는 건드리지 않되
+           * 수신기가 살아 있다는 증거이므로 DEAD 감시만 되돌린다.
+           * v3에서는 이런 ACK를 "다음 프레임의 것"으로 오해해서, 도착
+           * 확인도 안 된 프레임을 큐에서 빼 버렸다.                      */
+          s_ack_alive = true;
+        }
       }
     }
     else
@@ -1004,6 +1073,10 @@ void NILM_Link_SendResult(const NILM_Result *res)
      * 동안 오래된 것이 남고 새 것 7장이 버려졌다.                          */
     if (s_inflight)
     {
+      /* 밀어내기 전에 seq를 기억한다 - 이 장의 ACK가 뒤늦게 오더라도
+       * 큐를 건드리지 않고 생존 신호로만 세도록(포기 경로와 같은 처리).  */
+      (void)inflight_seq(&s_last_ack_seq);
+      s_last_ack_ok = true;
       tx_abort();
       s_inflight = false;
       s_retry    = 0u;
@@ -1032,13 +1105,23 @@ static void link_tx_pump(void)
 {
   uint32_t now = HAL_GetTick();
 
-  /* ACK 도착: 지금 떠 있던 프레임이 무사히 갔다는 뜻 -> 큐에서 뺀다 */
+  /* 늦게 온 ACK / 중복에 대한 ACK: 큐는 그대로 두고 생존 감시만 되돌린다.
+   * 이것이 있어야 수신기가 중복에 응답해도 큐가 앞질러 나가지 않는다.     */
+  if (s_ack_alive)
+  {
+    s_ack_alive = false;
+    s_ack_t0    = now;
+  }
+
+  /* ACK 도착: seq까지 맞춰 확인했으므로 지금 떠 있던 그 프레임이 맞다 */
   if (s_ack_seen)
   {
     s_ack_seen = false;
     s_ack_t0   = now;
     if (s_inflight)
     {
+      (void)inflight_seq(&s_last_ack_seq);   /* 빼기 전에 seq를 기억한다 */
+      s_last_ack_ok = true;
       s_q_head   = (uint8_t)((s_q_head + 1u) % NILM_LINK_QUEUE_N);
       s_q_count--;
       s_inflight = false;
@@ -1081,7 +1164,11 @@ static void link_tx_pump(void)
     }
     else
     {
-      /* 포기: 이 장은 버리고 다음으로 넘어간다 */
+      /* 포기: 이 장은 버리고 다음으로 넘어간다.
+       * 버린 seq를 기억해 둔다 - 뒤늦게 이 장의 ACK가 오더라도 큐를
+       * 건드리지 않고 생존 신호로는 세도록.                              */
+      (void)inflight_seq(&s_last_ack_seq);
+      s_last_ack_ok = true;
       s_q_head = (uint8_t)((s_q_head + 1u) % NILM_LINK_QUEUE_N);
       s_q_count--;
       s_drop++;
