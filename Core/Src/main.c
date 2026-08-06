@@ -233,13 +233,24 @@ int main(void)
       if (NILM_Link_IsUp() && ((HAL_GetTick() - up_t0) >= 10000u))
       {
         up_t0 = HAL_GetTick();
-        printf("[link] up  baud=%6lu q=%lu/%lu resent=%lu drop=%lu recon=%lu\r\n",
+        /* rx = ESP에서 STM32로 들어온 누적 바이트. 여기 오는 것은 ACK뿐이므로
+         * 프레임 한 장당 5바이트씩 늘어야 정상이다. 이 값이 답을 준다:
+         *   전달된 프레임 수 x 5 만큼 는다 -> ACK는 도착하고 있다.
+         *                                     못 알아보는 쪽(매칭)이 문제다
+         *   그보다 훨씬 적게 는다          -> ACK가 애초에 안 온다.
+         *                                     ESP / WiFi 되돌아오는 길이 문제다
+         * lost = 수신 링버퍼 넘침. 0이 아니면 메인 루프가 너무 오래 붙잡혀
+         *        도착한 ACK를 우리가 흘린 것이다.                          */
+        printf("[link] up  baud=%6lu q=%lu/%lu resent=%lu drop=%lu recon=%lu"
+               " rx=%lu lost=%lu\r\n",
                (unsigned long)NILM_Link_GetBaud(),
                (unsigned long)NILM_Link_GetQueueDepth(),
                (unsigned long)NILM_Link_GetQueuePeak(),
                (unsigned long)NILM_Link_GetResentCount(),
                (unsigned long)NILM_Link_GetDropCount(),
-               (unsigned long)NILM_Link_GetReconnectCount());
+               (unsigned long)NILM_Link_GetReconnectCount(),
+               (unsigned long)NILM_Link_GetRxTotal(),
+               (unsigned long)NILM_Link_GetRxLost());
       }
     }
 

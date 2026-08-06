@@ -336,20 +336,27 @@ static volatile bool s_ack_alive;    /* 늦은/중복 ACK - 생존 신호만    
  * ISR이 아니라 Poll(메인 컨텍스트)에서만 만지므로 volatile이 아니다.      */
 static uint8_t s_ack_win[NILM_LINK_ACK_SIZE];
 
-/* 송신 큐 진행 상태. 큐 본체는 아래 5)에 있지만 enter_state(ST_UP)가
- * 여기를 먼저 되돌려야 해서 앞에 선언한다.                              */
-static bool          s_inflight;     /* head를 내보내고 ACK 기다리는 중  */
-static uint8_t       s_retry;        /* 같은 프레임을 다시 보낸 횟수     */
+/* 송신 윈도우. 큐 본체는 아래 5)에 있지만 enter_state(ST_UP)가 여기를 먼저
+ * 되돌려야 해서 앞에 선언한다.
+ *
+ * i번째 미확인 프레임은 큐의 s_q[(s_q_head + i) % QUEUE_N] 이다. 프레임을
+ * 큐에서 빼지 않고 ACK를 받을 때까지 두므로 재전송용 별도 버퍼가 필요 없다.
+ * head 는 "아직 확인 못 받은 가장 오래된 장"을 가리키고, 앞에서부터 연속으로
+ * 확인된 만큼만 전진한다.                                                */
+static uint8_t       s_win_n;        /* 전송했지만 확인 못 받은 장 수     */
+static uint32_t      s_win_t0[NILM_LINK_WINDOW_N];    /* 각각 보낸 시각   */
+static uint8_t       s_win_retry[NILM_LINK_WINDOW_N]; /* 각각 재전송 횟수 */
+static bool          s_win_acked[NILM_LINK_WINDOW_N]; /* 확인 받았나      */
+static uint32_t      s_last_start;   /* 마지막으로 새 장을 밀기 시작한 시각 */
 static uint32_t      s_ack_t0;       /* 마지막으로 ACK를 받은 시각       */
-static uint32_t      s_last_ack_seq; /* 마지막으로 인정한 ACK의 seq      */
-static bool          s_last_ack_ok;  /* s_last_ack_seq 가 유효한가       */
 
 static void enter_state(link_state_t st);
 static void link_tx_pump(void);   /* 정의는 아래 5) 뒤 - Poll이 먼저 온다 */
 
-/* 지금 ACK를 기다리는 프레임의 seq. 큐가 아래에 있어서 앞당겨 선언한다.
- * s_inflight 가 거짓이면 기다리는 것이 없다는 뜻으로 false를 준다.        */
-static bool inflight_seq(uint32_t *out);
+/* 창 조작 함수들. 큐가 아래에 있어서 앞당겨 선언한다.                    */
+static bool win_mark_acked(uint32_t seq); /* seq를 창에서 찾아 표시       */
+static void win_drop_front(void);         /* 맨 앞을 들어내고 당긴다      */
+static void win_reset(void);              /* 창을 비운다(재접속 시)       */
 
 /* CubeMX가 USART1_TX용 GPDMA 채널을 PERIPH_TO_MEMORY + 주소증가 없음으로
  * 만들어 둔다(요청 방향과 소스 증가가 둘 다 틀렸다). 그대로 두면 같은
@@ -584,13 +591,15 @@ static void enter_state(link_state_t st)
        * 내보내야 데이터가 안 끊긴다. 전송 진행 상태만 되돌린다.          */
       s_ack_seen    = false;
       s_ack_alive   = false;
-      s_inflight    = false;
-      s_retry       = 0u;
+      /* 창만 비운다. 큐는 그대로 두므로 미확인이던 장들은 재접속 뒤 처음부터
+       * 다시 나간다 - 프레임을 큐에서 빼지 않고 창으로만 관리하는 덕분에
+       * 재접속으로 잃는 장이 없다.                                       */
+      win_reset();
+      s_last_start  = HAL_GetTick() - NILM_LINK_MIN_SEND_GAP_MS;
       s_ack_t0      = HAL_GetTick();
-      /* 새 연결이므로 ACK 창과 "마지막 ACK"는 버린다. 이전 연결의 꼬리
-       * 바이트가 남아 엉뚱한 seq로 맞춰지는 것을 막는다.                 */
+      /* 새 연결이므로 ACK 조립 창은 버린다. 이전 연결의 꼬리 바이트가 남아
+       * 엉뚱한 seq로 맞춰지는 것을 막는다.                               */
       memset(s_ack_win, 0, sizeof(s_ack_win));
-      s_last_ack_ok = false;
       break;
 
     case ST_WAIT_RETRY:
@@ -710,25 +719,76 @@ static uint8_t  s_q_tail;
 static uint8_t  s_q_count;
 static uint8_t  s_q_peak;            /* 최대 적재량 (여유 확인용)          */
 
-static uint32_t s_inflight_t0;       /* 그 프레임을 밀기 시작한 시각       */
+/* 지금 나가고 있는 프레임의 전용 사본.
+ *
+ * 예전에는 DMA가 큐 슬롯에서 직접 읽었다. 그래서 큐가 꽉 찼을 때 오래된 것을
+ * 밀어내려면 그 슬롯이 DMA 발밑에서 바뀌지 않도록 tx_abort()로 전송을 끊어야
+ * 했고, 그 결과 선로에 반쪽 프레임이 남아 수신기가 CRC 오류로 버렸다. 큐가
+ * 차 있는 동안에는 0.5초마다 이 경로를 타므로 한 번 차면 스스로 유지되는
+ * 고장이 됐다(실측: q=40/40 고정, drop 이 생산 속도 전부인 2개/초로 증가).
+ *
+ * 보낼 때 여기로 복사하면 DMA가 읽는 메모리가 큐와 분리되어, 전송 중에도
+ * 축출이 안전하다. 비용은 3213바이트와 프레임당 memcpy 한 번이다.        */
+static uint8_t  s_tx_frame[NILM_LINK_FRAME_SIZE];
+
 static uint32_t s_resent;            /* 누적 재전송 수                     */
 
 /* 프레임 안의 seq 위치: 헤더 5B 다음이 페이로드이고, 그 첫 필드가 seq다
  * (build_frame 의 NILM_WireSlow.seq). 수신기도 같은 자리를 읽는다.        */
 #define NILM_LINK_SEQ_OFF        5u
 
-static bool inflight_seq(uint32_t *out)
+/* 큐 슬롯 i(head 기준 상대 위치)의 seq */
+static uint32_t q_seq_at(uint8_t i)
 {
-  if (!s_inflight || (s_q_count == 0u))
-  {
-    return false;
-  }
-  const uint8_t *f = s_q[s_q_head];
-  *out = ((uint32_t)f[NILM_LINK_SEQ_OFF])
+  const uint8_t *f = s_q[(s_q_head + i) % NILM_LINK_QUEUE_N];
+  return ((uint32_t)f[NILM_LINK_SEQ_OFF])
        | ((uint32_t)f[NILM_LINK_SEQ_OFF + 1u] << 8)
        | ((uint32_t)f[NILM_LINK_SEQ_OFF + 2u] << 16)
        | ((uint32_t)f[NILM_LINK_SEQ_OFF + 3u] << 24);
-  return true;
+}
+
+static bool win_mark_acked(uint32_t seq)
+{
+  /* 창 안의 미확인분 중 이 seq 를 찾아 표시한다. 프레임마다 자기 seq 를
+   * 실은 선택적 ACK 라서, 중간 것이 먼저 확인돼도 그것만 정확히 지운다
+   * (누적 ACK 였다면 Go-Back-N 증폭을 걱정해야 했다).                     */
+  for (uint8_t i = 0u; i < s_win_n; i++)
+  {
+    if (!s_win_acked[i] && (q_seq_at(i) == seq))
+    {
+      s_win_acked[i] = true;
+      return true;
+    }
+  }
+  return false;
+}
+
+/* 창의 맨 앞을 들어내고 뒤를 한 칸씩 당긴다(확인됐거나, 포기했거나, 큐에서
+ * 축출됐을 때). 창 관리 배열과 큐 head 가 어긋나지 않게 하는 유일한 통로다. */
+static void win_drop_front(void)
+{
+  if (s_win_n == 0u)
+  {
+    return;
+  }
+  for (uint8_t i = 1u; i < s_win_n; i++)
+  {
+    s_win_t0[i - 1u]    = s_win_t0[i];
+    s_win_retry[i - 1u] = s_win_retry[i];
+    s_win_acked[i - 1u] = s_win_acked[i];
+  }
+  s_win_n--;
+}
+
+static void win_reset(void)
+{
+  s_win_n = 0u;
+  for (uint8_t i = 0u; i < NILM_LINK_WINDOW_N; i++)
+  {
+    s_win_t0[i]    = 0u;
+    s_win_retry[i] = 0u;
+    s_win_acked[i] = false;
+  }
 }
 
 static uint16_t crc16_ccitt(const uint8_t *p, uint32_t n)
@@ -836,13 +896,12 @@ HAL_StatusTypeDef NILM_Link_Init(void)
   s_q_tail       = 0u;
   s_q_count      = 0u;
   s_q_peak       = 0u;
-  s_inflight     = false;
-  s_retry        = 0u;
   s_resent       = 0u;
   s_ack_t0       = HAL_GetTick();
   s_ack_seen     = false;
   s_ack_alive    = false;
-  s_last_ack_ok  = false;
+  win_reset();
+  s_last_start   = HAL_GetTick() - NILM_LINK_MIN_SEND_GAP_MS;
   memset(s_ack_win, 0, sizeof(s_ack_win));
 
   if (fix_tx_dma_config() != HAL_OK)
@@ -891,20 +950,12 @@ void NILM_Link_Poll(void)
                      | ((uint32_t)s_ack_win[2] << 8)
                      | ((uint32_t)s_ack_win[3] << 16)
                      | ((uint32_t)s_ack_win[4] << 24);
-        uint32_t want;
 
-        if (inflight_seq(&want) && (seq == want))
+        /* 창 안의 미확인분 중 이 seq 를 찾아 표시한다. 못 찾으면(이미 뺀
+         * 장에 대한 늦은 ACK, 또는 하트비트) 위의 생존 신호로만 쓰인다.  */
+        if (win_mark_acked(seq))
         {
-          s_ack_seen = true;          /* 떠 있는 그 프레임이 도착했다 */
-        }
-        else if (s_last_ack_ok && (seq == s_last_ack_seq))
-        {
-          /* 이미 큐에서 뺀 프레임에 대한 ACK다. 늦게 온 것이거나, 우리가
-           * 재전송한 중복에 수신기가 응답한 것이다. 큐는 건드리지 않되
-           * 수신기가 살아 있다는 증거이므로 DEAD 감시만 되돌린다.
-           * v3에서는 이런 ACK를 "다음 프레임의 것"으로 오해해서, 도착
-           * 확인도 안 된 프레임을 큐에서 빼 버렸다.                      */
-          s_ack_alive = true;
+          s_ack_seen = true;
         }
       }
     }
@@ -1063,27 +1114,18 @@ void NILM_Link_SendResult(const NILM_Result *res)
      * 그 사이 133장이 통째로 사라졌다. 게다가 링크가 붙자마자 그 낡은
      * 12장을 먼저 내보내느라 현재 데이터를 3초 더 잃었다.
      *
-     * head가 지금 나가는 중이라도 밀어낸다. 큐가 찼다는 것 자체가 "그
-     * 프레임이 ACK를 못 받고 있다"는 뜻이라(그래서 뒤가 밀린 것) 어차피
-     * 살아날 가망이 없다. 전송을 끊지 않고 슬롯만 덮으면 DMA가 읽고 있는
-     * 버퍼가 발밑에서 바뀌므로 반드시 tx_abort()가 먼저다.
+     * 나가고 있는 장은 s_tx_frame 에 복사돼 있으므로, 여기서 큐를 밀어내도
+     * DMA가 읽는 메모리는 안전하다 - 예전처럼 tx_abort() 로 전송을 끊을
+     * 필요가 없다. 그 tx_abort() 가 선로에 반쪽 프레임을 남겨 수신기가 CRC
+     * 오류로 버리게 만들었고, 큐가 차 있는 동안 0.5초마다 반복되어 한 번
+     * 차면 못 빠져나오는 고장이 됐었다.
      *
-     * 처음엔 이때 새 것을 버리게 두었는데, 정체 중에는 s_inflight가 계속
-     * 참이라 축출이 정확히 필요한 순간에만 무력화됐다. 실측에서 9초 정체
-     * 동안 오래된 것이 남고 새 것 7장이 버려졌다.                          */
-    if (s_inflight)
-    {
-      /* 밀어내기 전에 seq를 기억한다 - 이 장의 ACK가 뒤늦게 오더라도
-       * 큐를 건드리지 않고 생존 신호로만 세도록(포기 경로와 같은 처리).  */
-      (void)inflight_seq(&s_last_ack_seq);
-      s_last_ack_ok = true;
-      tx_abort();
-      s_inflight = false;
-      s_retry    = 0u;
-    }
+     * 밀어내는 것이 창 안의 미확인분이면 창도 같이 줄여야 한다. 버린 장의
+     * ACK 는 영영 안 오므로, 창 베이스가 거기 붙어 있으면 다시는 안 열린다. */
     s_q_head = (uint8_t)((s_q_head + 1u) % NILM_LINK_QUEUE_N);
     s_q_count--;
     s_drop++;
+    win_drop_front();
   }
 
   build_frame(res, s_q[s_q_tail]);
@@ -1113,20 +1155,21 @@ static void link_tx_pump(void)
     s_ack_t0    = now;
   }
 
-  /* ACK 도착: seq까지 맞춰 확인했으므로 지금 떠 있던 그 프레임이 맞다 */
+  /* ACK 도착: 창에서 이미 표시했으므로 여기서는 생존 시각만 갱신한다.
+   * 큐 전진은 아래 "연속 확인" 루프가 맡는다.                             */
   if (s_ack_seen)
   {
     s_ack_seen = false;
     s_ack_t0   = now;
-    if (s_inflight)
-    {
-      (void)inflight_seq(&s_last_ack_seq);   /* 빼기 전에 seq를 기억한다 */
-      s_last_ack_ok = true;
-      s_q_head   = (uint8_t)((s_q_head + 1u) % NILM_LINK_QUEUE_N);
-      s_q_count--;
-      s_inflight = false;
-      s_retry    = 0u;
-    }
+  }
+
+  /* 앞에서부터 연속으로 확인된 만큼 큐를 전진시킨다. 중간 것만 확인된 경우는
+   * 그대로 두고, 앞의 것이 확인되거나 포기될 때 한꺼번에 빠진다.           */
+  while ((s_win_n > 0u) && s_win_acked[0])
+  {
+    s_q_head = (uint8_t)((s_q_head + 1u) % NILM_LINK_QUEUE_N);
+    s_q_count--;
+    win_drop_front();
   }
 
 #if (NILM_LINK_REQUIRE_ACK != 0)
@@ -1139,67 +1182,71 @@ static void link_tx_pump(void)
   }
 #endif
 
-  if (s_q_count == 0u)
-  {
-    return;                       /* 보낼 것 없음 */
-  }
-
-  if (s_inflight)
-  {
-    if (s_tx_active)
-    {
-      return;                     /* 아직 바이트가 나가는 중 */
-    }
-#if (NILM_LINK_REQUIRE_ACK != 0)
-    if ((now - s_inflight_t0) < NILM_LINK_ACK_TIMEOUT_MS)
-    {
-      return;                     /* 다 보냈고 ACK 기다리는 중 */
-    }
-    /* 시간 안에 ACK가 없다 = 그 프레임이 중간에 깨졌거나 링크가 막혔다.
-     * 한도까지는 같은 바이트를 그대로 다시 민다(깨진 장을 복구한다).       */
-    if (s_retry < NILM_LINK_TX_RETRIES)
-    {
-      s_retry++;
-      s_resent++;
-    }
-    else
-    {
-      /* 포기: 이 장은 버리고 다음으로 넘어간다.
-       * 버린 seq를 기억해 둔다 - 뒤늦게 이 장의 ACK가 오더라도 큐를
-       * 건드리지 않고 생존 신호로는 세도록.                              */
-      (void)inflight_seq(&s_last_ack_seq);
-      s_last_ack_ok = true;
-      s_q_head = (uint8_t)((s_q_head + 1u) % NILM_LINK_QUEUE_N);
-      s_q_count--;
-      s_drop++;
-      s_inflight = false;
-      s_retry    = 0u;
-      if (s_q_count == 0u)
-      {
-        return;
-      }
-    }
-#else
-    /* ACK를 안 쓰는 구성: 다 나갔으면 그것으로 끝난 것으로 보고 큐에서
-     * 뺀다. 여기서 빼지 않으면 같은 프레임을 영원히 다시 보낸다.          */
-    s_q_head   = (uint8_t)((s_q_head + 1u) % NILM_LINK_QUEUE_N);
-    s_q_count--;
-    s_inflight = false;
-    if (s_q_count == 0u)
-    {
-      return;
-    }
-#endif
-  }
-
   if (s_tx_active)
   {
-    return;
+    return;                       /* 아직 바이트가 나가는 중 */
   }
 
-  tx_start(s_q[s_q_head], (uint16_t)NILM_LINK_FRAME_SIZE);
-  s_inflight    = true;
-  s_inflight_t0 = now;
+#if (NILM_LINK_REQUIRE_ACK != 0)
+  /* 가장 오래된 미확인분이 타임아웃을 넘겼으면 그것부터 다시 민다.
+   * 창을 열어도 재전송은 오래된 것 우선이라 순서가 유지된다.              */
+  if ((s_win_n > 0u) && !s_win_acked[0] &&
+      ((now - s_win_t0[0]) >= NILM_LINK_ACK_TIMEOUT_MS))
+  {
+    if (s_win_retry[0] < NILM_LINK_TX_RETRIES)
+    {
+      s_win_retry[0]++;
+      s_win_t0[0] = now;
+      s_resent++;
+      memcpy(s_tx_frame, s_q[s_q_head], NILM_LINK_FRAME_SIZE);
+      tx_start(s_tx_frame, (uint16_t)NILM_LINK_FRAME_SIZE);
+      return;
+    }
+    /* 포기: 이 장은 버리고 창과 큐를 함께 전진시킨다. 창 베이스를 같이
+     * 옮기지 않으면 영영 안 올 ACK를 기다리며 창이 다시 안 열린다.        */
+    s_q_head = (uint8_t)((s_q_head + 1u) % NILM_LINK_QUEUE_N);
+    s_q_count--;
+    s_drop++;
+    win_drop_front();
+  }
+#else
+  /* ACK를 안 쓰는 구성: 나간 것은 그대로 확인된 것으로 본다. */
+  while (s_win_n > 0u)
+  {
+    s_q_head = (uint8_t)((s_q_head + 1u) % NILM_LINK_QUEUE_N);
+    s_q_count--;
+    win_drop_front();
+  }
+#endif
+
+  /* --- 새 장 내보내기 --------------------------------------------------
+   * 창이 열려 있고, 큐에 아직 안 보낸 것이 있고, 송신 간격을 지켰을 때만.
+   * 간격 제한이 없으면 밀린 ACK가 한꺼번에 도착했을 때 청크 페이싱 한계인
+   * 5.3장/초로 몰아 보내 ESP 버퍼가 넘친다.                              */
+  if (s_win_n >= NILM_LINK_WINDOW_N)
+  {
+    return;                       /* 창이 닫혔다 */
+  }
+  if (s_q_count <= s_win_n)
+  {
+    return;                       /* 안 보낸 것이 없다 */
+  }
+  if ((now - s_last_start) < NILM_LINK_MIN_SEND_GAP_MS)
+  {
+    return;                       /* 너무 빠르다 */
+  }
+
+  /* 큐에서 빼지 않고 사본만 만들어 보낸다. 원본은 ACK를 받을 때까지 남겨
+   * 재전송에 쓰고, DMA는 사본을 읽으므로 축출이 전송을 건드리지 않는다.  */
+  memcpy(s_tx_frame, s_q[(s_q_head + s_win_n) % NILM_LINK_QUEUE_N],
+         NILM_LINK_FRAME_SIZE);
+  s_win_t0[s_win_n]    = now;
+  s_win_retry[s_win_n] = 0u;
+  s_win_acked[s_win_n] = false;
+  s_win_n++;
+  s_last_start = now;
+
+  tx_start(s_tx_frame, (uint16_t)NILM_LINK_FRAME_SIZE);
 }
 
 bool NILM_Link_IsUp(void)

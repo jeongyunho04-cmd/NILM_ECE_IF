@@ -77,7 +77,21 @@
       "Bash(awk -F, 'NR>1 && $2==\"0.000000\"' data/nilm_20260806_215714.csv)",
       "Bash(PYTHONIOENCODING=utf-8 timeout 300 python -c ' *)",
       "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_crc_recovery.py\")",
-      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/analyze_link.py\" data/nilm_20260806_230845.csv)"
+      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/analyze_link.py\" data/nilm_20260806_230845.csv)",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_attribution.py\")",
+      "Bash(grep -nE \"^\\\\s+0x[0-9a-f]+\\\\s+\\(_ebss|_sbss|_sdata|_edata|_end|__bss_end__|_estack\\)\\\\s*$|^\\\\s+0x[0-9a-f]+\\\\s+\\(_ebss|_sbss|_sdata|_edata|_end\\)\\( |$\\)\" Debug/NILM_ECE_IF.map)",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 60 python -c ' *)",
+      "Bash(grep -nvE \"^\\\\s*\\\\*|^\\\\s*/\\\\*\")",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/analyze_link.py\" data/nilm_20260807_003443.csv)",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/timing.py\" data/nilm_20260807_003443.csv)",
+      "Bash(grep -vE \"^\\\\s*\\\\*|^\\\\s*/\\\\*\")",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/sim_ack.py\")",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/conn_len.py\")",
+      "Bash(python -c \"import py_compile;py_compile.compile\\('nilm_receiver.py',doraise=True\\);print\\('구문 OK'\\)\")",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_takeover.py\")",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_heartbeat.py\")",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/sim_window.py\")",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_reorder.py\")"
     ]
   }
 }
