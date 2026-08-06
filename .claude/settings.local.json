@@ -76,7 +76,8 @@
       "Bash(awk -F, 'NR>1 && $2==\"0.000000\" {print $1, \"seq=\"$3}' data/nilm_20260806_215714.csv)",
       "Bash(awk -F, 'NR>1 && $2==\"0.000000\"' data/nilm_20260806_215714.csv)",
       "Bash(PYTHONIOENCODING=utf-8 timeout 300 python -c ' *)",
-      "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_crc_recovery.py\")"
+      "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_crc_recovery.py\")",
+      "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/analyze_link.py\" data/nilm_20260806_230845.csv)"
     ]
   }
 }
