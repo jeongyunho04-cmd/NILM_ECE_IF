@@ -349,9 +349,18 @@ static void publish_result(void)
   r->q1_var = 0.5f * (v1.im * i1.re - v1.re * i1.im);
 
   /* 실효값은 시간영역 제곱합에서 (H차 밖 성분까지 포함).
-   * 블록 평균을 빼고 누적했으므로 DC 오프셋 오차는 제거되어 있다           */
-  r->vrms = sqrtf(s_acc_v2 * inv_n / (float)N_PTS);
-  r->irms = sqrtf(s_acc_i2 * inv_n / (float)N_PTS);
+   * 블록 평균을 빼고 누적했으므로 DC 오프셋 오차는 제거되어 있다.
+   *
+   * s_rc_gain[1] 을 곱하는 이유: 시간영역 샘플은 안티앨리어싱 RC를 지난
+   * 뒤의 값이라 60Hz에서 이미 0.071% 감쇠해 있다. P 는 RC 보상이 끝난
+   * 스펙트럼으로 계산하는데 여기만 보상하지 않으면 S = vrms x irms 가
+   * g1^2 = 0.142% 작게 나와 순저항 부하에서 pf > 1 이 된다.
+   * (2026-08-07 주전자 실측: pf 평균 1.00082, 주기의 94.9%가 1 초과.
+   *  나머지 0.06% 차이는 15차 위 잡음이 실효값에만 들어가는 몫이라 정상.)
+   * 에너지의 99% 이상이 기본파이므로 기본파 계수 하나로 보정하면
+   * 고조파 몫의 잔차는 0.001% 미만이다.                                   */
+  r->vrms = sqrtf(s_acc_v2 * inv_n / (float)N_PTS) * s_rc_gain[1];
+  r->irms = sqrtf(s_acc_i2 * inv_n / (float)N_PTS) * s_rc_gain[1];
   r->s_va = r->vrms * r->irms;
   r->pf   = (r->s_va > 1e-6f) ? (r->p_w / r->s_va) : 0.0f;
 
@@ -456,7 +465,8 @@ void NILM_DSP_ProcessBlock(const NILM_Block *blk)
       /* 이 주기의 유효전력: P = sum Re{Vh x conj(Ih)}/2 */
       p_blk += 0.5f * (vh[h].re * ih[h].re + vh[h].im * ih[h].im);
     }
-    cyc->irms       = sqrtf(i2 / (float)N_PTS);
+    /* 창 실효값과 같은 이유로 RC 기본파 감쇠를 되돌린다 (publish_result 참고) */
+    cyc->irms       = sqrtf(i2 / (float)N_PTS) * s_rc_gain[1];
     cyc->p_w        = p_blk;
     cyc->phase_deg  = wrap_pi(ang_v1 - atan2f(ih[1].im, ih[1].re)) * 180.0f / PI_F;
     cyc->range      = (uint8_t)dom_blk;
