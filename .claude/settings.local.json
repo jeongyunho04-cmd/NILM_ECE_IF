@@ -91,16 +91,7 @@
       "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_takeover.py\")",
       "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_heartbeat.py\")",
       "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/sim_window.py\")",
-      "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_reorder.py\")",
-      "Bash(sed -n '/printf\\(\"\\\\[link\\\\] up/,/GetRxLost/p' Core/Src/main.c)",
-      "Bash(git push *)",
-      "Bash(cd \"D:/stm project\" && wc -l NILM_AI/nilm_receiver.py NILM_AI/starting.txt NILM_ECE_IF/Core/Src/nilm_link.c NILM_ECE_IF/Core/Inc/nilm_link.h NILM_ECE_IF/Core/Src/main.c NILM_ECE_IF/Core/Src/nilm_acq.c NILM_ECE_IF/Core/Src/nilm_dsp.c 2>/dev/null; echo \"--- NILM_AI git? ---\"; ls -a NILM_AI | head; echo \"--- data ---\"; ls NILM_AI/data | head -20)",
-      "Bash(python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/cb9e5b40-ca22-4926-aaf1-d7f78889fe6b/scratchpad/profile_data.py\")",
-      "Bash(python -X utf8 \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/cb9e5b40-ca22-4926-aaf1-d7f78889fe6b/scratchpad/feat_check.py\")",
-      "Bash(python -X utf8 -c ' *)",
-      "Read(//c/Program Files/**)",
-      "Bash(ls -d /d/ST*)",
-      "Read(//d/STM32CubeIDE_2.2.0/STM32CubeIDE/plugins/**)"
+      "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_reorder.py\")"
     ]
   }
 }
