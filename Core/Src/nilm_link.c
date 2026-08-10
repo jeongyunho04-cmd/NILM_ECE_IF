@@ -322,6 +322,9 @@ static bool         s_escape_sweep;  /* 보레이트마다 "+++"를 넣는 2차 
 static uint32_t     s_drop;          /* 못 보내고 버린 프레임 수         */
 static uint32_t     s_reconnects;    /* 재접속 시도 횟수                 */
 static uint32_t     s_baud_reprobe;  /* 다른 보레이트에서 찾은 횟수      */
+static bool         s_wifi_joined;   /* Wi-Fi(AT+CWJAP) 접속 완료 여부   */
+static uint8_t      s_idx_closed;    /* CLOSED 문자열 매처 위치          */
+static uint8_t      s_probe_curr_try;/* 현재 보레이트에서 AT 탐색 시도 수*/
 
 static volatile bool s_ack_seen;     /* 떠 있는 프레임의 ACK가 왔나      */
 static volatile bool s_ack_alive;    /* 늦은/중복 ACK - 생존 신호만      */
@@ -506,7 +509,8 @@ static void enter_state(link_state_t st)
       break;
 
     case ST_PROBE:
-      (void)snprintf(s_cmd, sizeof(s_cmd), "AT\r\n");
+      /* 앞에 \r\n을 붙여 버퍼에 남아 있을 수 있는 "+++"나 쓰레기를 개행으로 끊어 낸다 */
+      (void)snprintf(s_cmd, sizeof(s_cmd), "\r\nAT\r\n");
       set_expect("OK", NULL);
       s_state_to = 400u;
       break;
@@ -622,6 +626,13 @@ static void link_lost(void)
 {
   s_reconnects++;
   tx_abort();
+  rx_flush();
+  s_idx_closed = 0u;
+
+  /* ESP-01S의 AT 명령어 버퍼 잔류물(\r\n 없는 텍스트 등)을 털기 위해 개행 송신 */
+  static const uint8_t crlf[] = "\r\n";
+  (void)HAL_UART_Transmit(&huart1, (uint8_t *)crlf, 2u, 100u);
+
 #if (NILM_LINK_ESP_AT_SETUP == 0)
   /* AT 절차를 우리가 안 하는 구성(투명 브리지 펌웨어)에서는 다시 밟을
    * 절차가 없다. 카운터만 세고 계속 송신한다.                              */
@@ -660,6 +671,15 @@ static const uint32_t k_probe_bauds[] =
  * 못 빠져나온다.                                                          */
 static void probe_retry(void)
 {
+  s_probe_curr_try++;
+  if (s_probe_curr_try < 3u)
+  {
+    /* 현재 보레이트에서 \r\nAT\r\n 3회 시도 (버퍼 오염 시 보레이트 성급한 변경 방지) */
+    enter_state(ST_PROBE);
+    return;
+  }
+  s_probe_curr_try = 0u;
+
   s_probe_n++;
   if (s_probe_n > PROBE_BAUD_N)
   {
@@ -682,7 +702,8 @@ static void probe_retry(void)
 /* PROBE 성공 후 다음 단계 결정 */
 static void after_probe(void)
 {
-  s_escape_sweep = false;            /* 찾았으니 2차 스윕은 종료 */
+  s_probe_curr_try = 0u;
+  s_escape_sweep   = false;          /* 찾았으니 2차 스윕은 종료 */
 
   /* 시작할 때와 다른 보레이트에서 찾았다 = 그 사이 ESP가 리셋됐다는 뜻 */
   if (huart1.Init.BaudRate != s_probe_baud0)
@@ -883,12 +904,15 @@ static void build_frame(const NILM_Result *r, uint8_t *dst)
 
 HAL_StatusTypeDef NILM_Link_Init(void)
 {
-  s_drop         = 0u;
-  s_reconnects   = 0u;
-  s_baud_reprobe = 0u;
-  s_rx_total     = 0u;
-  s_tx_total     = 0u;
-  s_probe_n      = 0u;
+  s_drop           = 0u;
+  s_reconnects     = 0u;
+  s_baud_reprobe   = 0u;
+  s_wifi_joined    = false;
+  s_idx_closed     = 0u;
+  s_probe_curr_try = 0u;
+  s_rx_total       = 0u;
+  s_tx_total       = 0u;
+  s_probe_n        = 0u;
   s_escape_sweep = false;
   s_probe_baud0  = huart1.Init.BaudRate;
 
@@ -937,6 +961,16 @@ void NILM_Link_Poll(void)
   {
     if (s_state == ST_UP)
     {
+      /* ESP-01S가 TCP 끊김 시 보낸 CLOSED 문자열 매칭 (0ms 즉시 재연결) */
+      static const char s_pat_closed[] = "CLOSED";
+      s_idx_closed = adv(s_pat_closed, s_idx_closed, (uint8_t)b);
+      if (s_pat_closed[s_idx_closed] == '\0')
+      {
+        s_idx_closed = 0u;
+        link_lost();
+        break;
+      }
+
       /* 창을 한 칸 밀고 새 바이트를 끝에 넣는다 -> 늘 "마지막 5바이트" */
       for (uint32_t i = 0u; i < (NILM_LINK_ACK_SIZE - 1u); i++)
       {
@@ -1048,12 +1082,30 @@ void NILM_Link_Poll(void)
 
     case ST_CIPCLOSE:
       /* 열린 연결이 없으면 ERROR가 정상이다 - 어느 쪽이든 진행 */
-      if ((s_match != MATCH_NONE) || timeout) { enter_state(ST_JOIN); }
+      if ((s_match != MATCH_NONE) || timeout)
+      {
+        if (s_wifi_joined)
+        {
+          enter_state(ST_CIPMUX);   /* Wi-Fi가 유지되어 있으면 JOIN 생략 */
+        }
+        else
+        {
+          enter_state(ST_JOIN);
+        }
+      }
       break;
 
     case ST_JOIN:
-      if      (s_match == MATCH_OK)               { enter_state(ST_CIPMUX); }
-      else if ((s_match == MATCH_ERR) || timeout) { enter_state(ST_WAIT_RETRY); }
+      if (s_match == MATCH_OK)
+      {
+        s_wifi_joined = true;
+        enter_state(ST_CIPMUX);
+      }
+      else if ((s_match == MATCH_ERR) || timeout)
+      {
+        s_wifi_joined = false;
+        enter_state(ST_WAIT_RETRY);
+      }
       break;
 
     case ST_CIPMUX:
@@ -1067,8 +1119,16 @@ void NILM_Link_Poll(void)
       break;
 
     case ST_CIPSTART:
-      if      (s_match == MATCH_OK)               { enter_state(ST_CIPSEND); }
-      else if ((s_match == MATCH_ERR) || timeout) { enter_state(ST_WAIT_RETRY); }
+      if (s_match == MATCH_OK)
+      {
+        enter_state(ST_CIPSEND);
+      }
+      else if ((s_match == MATCH_ERR) || timeout)
+      {
+        /* TCP 연결 실패 시 Wi-Fi 상태도 재검증하도록 플래그 해제 */
+        s_wifi_joined = false;
+        enter_state(ST_WAIT_RETRY);
+      }
       break;
 
     case ST_CIPSEND:
