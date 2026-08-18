@@ -77,15 +77,30 @@ __attribute__((weak)) int _read(int file, char *ptr, int len)
   return len;
 }
 
+#include "stm32h5xx_nucleo.h"
+
 __attribute__((weak)) int _write(int file, char *ptr, int len)
 {
   (void)file;
-  int DataIdx;
+  if (len <= 0 || ptr == NULL)
+  {
+    return 0;
+  }
 
+#if (USE_BSP_COM_FEATURE > 0)
+  if (hcom_uart[COM1].Instance != NULL)
+  {
+    /* 1글자씩 1000ms 블로킹 루프 대신, 전체 버퍼를 2ms 타임아웃으로 일괄 전송.
+     * PC 시리얼 모니터가 닫혀 있어도 CPU를 멈추지 않고 메인 루프(NILM_Link_Poll)를 즉시 실행함. */
+    (void)HAL_UART_Transmit(&hcom_uart[COM1], (uint8_t *)ptr, (uint16_t)len, 2u);
+  }
+#else
+  int DataIdx;
   for (DataIdx = 0; DataIdx < len; DataIdx++)
   {
     __io_putchar(*ptr++);
   }
+#endif
   return len;
 }
 
