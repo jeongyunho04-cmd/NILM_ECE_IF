@@ -190,11 +190,11 @@ extern "C" {
 /* 보레이트를 올려도 UART(46kB/s)가 ESP의 WiFi 실효 처리량보다 빠를 수 있어,
  * 프레임을 한 번에 쏟아부으면 ESP 버퍼가 넘쳐 바이트가 사라진다. 그래서
  * 청크로 잘라 보내고 사이에 짧은 틈을 준다.
- * 3213B = 256x12 + 141 -> 청크 13개, 전송 70ms + 간격 180ms = 약 250ms (0.5초 주기의 50%) */
-#define NILM_LINK_TX_CHUNK       256u     /* 한 번에 보낼 최대 바이트 (ESP FIFO 넘침 방지) */
+ * 3213B = 128x25 + 13 -> 청크 26개, 전송 70ms + 간격 150ms = 약 220ms (0.5초 주기의 44%) */
+#define NILM_LINK_TX_CHUNK       128u     /* ESP 하드웨어 128B FIFO와 1:1 일치 (오버플로우 방지) */
 
 /* 청크 사이 간격 [ms]. ESP가 받은 것을 WiFi로 밀어낼 틈이다. */
-#define NILM_LINK_TX_GAP_MS      15u
+#define NILM_LINK_TX_GAP_MS      6u
 
 /* 청크 송신 시작(HAL_UART_Transmit_DMA)이 실패했을 때의 재시도.
  * 실패한 청크를 그냥 버리면 프레임이 잘려 수신측 CRC 오류 + 프레임 손실이
