@@ -601,7 +601,9 @@ static void enter_state(link_state_t st)
        * 다시 나간다 - 프레임을 큐에서 빼지 않고 창으로만 관리하는 덕분에
        * 재접속으로 잃는 장이 없다.                                       */
       win_reset();
-      s_last_start  = HAL_GetTick() - NILM_LINK_MIN_SEND_GAP_MS;
+      /* 새 연결 진입 직후 ESP-01S가 투명 모드로 완전 전환될 수 있도록
+       * 첫 프레임 송신 전 50ms 가드 딜레이를 부여한다. (재접속 첫 프레임 헤더 손상 방지) */
+      s_last_start  = HAL_GetTick() - NILM_LINK_MIN_SEND_GAP_MS + 50u;
       s_ack_t0      = HAL_GetTick();
       /* 새 연결이므로 ACK 조립 창은 버린다. 이전 연결의 꼬리 바이트가 남아
        * 엉뚱한 seq로 맞춰지는 것을 막는다.                               */
@@ -1157,8 +1159,15 @@ void NILM_Link_Poll(void)
       break;
 
     case ST_CIPSEND:
-      if      (s_match == MATCH_OK)               { enter_state(ST_UP); }
-      else if ((s_match == MATCH_ERR) || timeout) { enter_state(ST_WAIT_RETRY); }
+      if (s_match == MATCH_OK)
+      {
+        if (elapsed < 30u) { break; }  /* ESP 투명모드 진입 30ms 대기 */
+        enter_state(ST_UP);
+      }
+      else if ((s_match == MATCH_ERR) || timeout)
+      {
+        enter_state(ST_WAIT_RETRY);
+      }
       break;
 
     case ST_UP:

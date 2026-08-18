@@ -21,31 +21,31 @@ Idx Name          Size      VMA       LMA       File off  Algn
                   CONTENTS, ALLOC, LOAD, READONLY, DATA
   8 .data         00000080  20000000  080121c4  00014000  2**2
                   CONTENTS, ALLOC, LOAD, DATA
-  9 .bss          000258e4  20000080  08012244  00014080  2**2
+  9 .bss          000258dc  20000080  08012244  00014080  2**2
                   ALLOC
- 10 ._user_heap_stack 00002804  20025964  08012244  00014964  2**0
+ 10 ._user_heap_stack 00002804  2002595c  08012244  0001495c  2**0
                   ALLOC
  11 .ARM.attributes 00000036  00000000  00000000  00014080  2**0
                   CONTENTS, READONLY
- 12 .debug_info   00024baa  00000000  00000000  000140b6  2**0
+ 12 .debug_info   00024b9a  00000000  00000000  000140b6  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 13 .debug_abbrev 000047db  00000000  00000000  00038c60  2**0
+ 13 .debug_abbrev 000047db  00000000  00000000  00038c50  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 14 .debug_aranges 00001c00  00000000  00000000  0003d440  2**3
+ 14 .debug_aranges 00001c00  00000000  00000000  0003d430  2**3
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 15 .debug_rnglists 000015af  00000000  00000000  0003f040  2**0
+ 15 .debug_rnglists 000015af  00000000  00000000  0003f030  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 16 .debug_macro  00031173  00000000  00000000  000405ef  2**0
+ 16 .debug_macro  00031173  00000000  00000000  000405df  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 17 .debug_line   0002621d  00000000  00000000  00071762  2**0
+ 17 .debug_line   0002621d  00000000  00000000  00071752  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 18 .debug_str    00130dac  00000000  00000000  0009797f  2**0
+ 18 .debug_str    00130dac  00000000  00000000  0009796f  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 19 .comment      00000043  00000000  00000000  001c872b  2**0
+ 19 .comment      00000043  00000000  00000000  001c871b  2**0
                   CONTENTS, READONLY
- 20 .debug_frame  00007c68  00000000  00000000  001c8770  2**2
+ 20 .debug_frame  00007c68  00000000  00000000  001c8760  2**2
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 21 .debug_line_str 00000049  00000000  00000000  001d03d8  2**0
+ 21 .debug_line_str 00000049  00000000  00000000  001d03c8  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
 
 Disassembly of section .text:
@@ -2507,7 +2507,7 @@ HAL_StatusTypeDef NILM_Start(void)
  8001378:	2000009c 	.word	0x2000009c
  800137c:	20000104 	.word	0x20000104
  8001380:	20000248 	.word	0x20000248
- 8001384:	20025568 	.word	0x20025568
+ 8001384:	20025560 	.word	0x20025560
 
 08001388 <NILM_GetBlock>:
 
@@ -2821,7 +2821,7 @@ void NILM_DSP_Init(void)
  80015a4:	20002870 	.word	0x20002870
  80015a8:	42700000 	.word	0x42700000
  80015ac:	44c6f19a 	.word	0x44c6f19a
- 80015b0:	20025568 	.word	0x20025568
+ 80015b0:	20025560 	.word	0x20025560
  80015b4:	200028b0 	.word	0x200028b0
  80015b8:	3ee147ae 	.word	0x3ee147ae
  80015bc:	4027ae14 	.word	0x4027ae14
@@ -3156,7 +3156,7 @@ static void pll_update(const cplx_t *v1)
  80018ac:	46610000 	.word	0x46610000
  80018b0:	46859800 	.word	0x46859800
  80018b4:	46859800 	.word	0x46859800
- 80018b8:	20025568 	.word	0x20025568
+ 80018b8:	20025560 	.word	0x20025560
  80018bc:	20000004 	.word	0x20000004
  80018c0:	43800000 	.word	0x43800000
  80018c4:	20000000 	.word	0x20000000
@@ -5093,7 +5093,7 @@ static HAL_StatusTypeDef rx_start(void)
  800298a:	46bd      	mov	sp, r7
  800298c:	bd80      	pop	{r7, pc}
  800298e:	bf00      	nop
- 8002990:	200255b4 	.word	0x200255b4
+ 8002990:	200255ac 	.word	0x200255ac
  8002994:	200051e0 	.word	0x200051e0
  8002998:	200051e2 	.word	0x200051e2
 
@@ -5175,7 +5175,7 @@ void NILM_Link_RxIrq(void)
  8002a00:	46bd      	mov	sp, r7
  8002a02:	f85d 7b04 	ldr.w	r7, [sp], #4
  8002a06:	4770      	bx	lr
- 8002a08:	200255b4 	.word	0x200255b4
+ 8002a08:	200255ac 	.word	0x200255ac
  8002a0c:	200051e0 	.word	0x200051e0
  8002a10:	200051e2 	.word	0x200051e2
  8002a14:	20004de0 	.word	0x20004de0
@@ -5312,7 +5312,7 @@ static void rx_rearm_if_needed(void)
  8002ae0:	f85d 7b04 	ldr.w	r7, [sp], #4
  8002ae4:	4770      	bx	lr
  8002ae6:	bf00      	nop
- 8002ae8:	200255b4 	.word	0x200255b4
+ 8002ae8:	200255ac 	.word	0x200255ac
 
 08002aec <set_expect>:
 static uint8_t     s_idx_ok;
@@ -5552,7 +5552,7 @@ static void tx_abort(void)
  8002c50:	bf00      	nop
  8002c52:	bd80      	pop	{r7, pc}
  8002c54:	20005204 	.word	0x20005204
- 8002c58:	200255b4 	.word	0x200255b4
+ 8002c58:	200255ac 	.word	0x200255ac
  8002c5c:	20005203 	.word	0x20005203
  8002c60:	200051fe 	.word	0x200051fe
  8002c64:	200051fc 	.word	0x200051fc
@@ -5714,7 +5714,7 @@ static void tx_pump(void)
  8002d50:	20005208 	.word	0x20005208
  8002d54:	20005200 	.word	0x20005200
  8002d58:	200051f8 	.word	0x200051f8
- 8002d5c:	200255b4 	.word	0x200255b4
+ 8002d5c:	200255ac 	.word	0x200255ac
  8002d60:	20005202 	.word	0x20005202
 
 08002d64 <tx_start>:
@@ -5908,7 +5908,7 @@ static HAL_StatusTypeDef fix_tx_dma_config(void)
  8002e7e:	46bd      	mov	sp, r7
  8002e80:	bd80      	pop	{r7, pc}
  8002e82:	bf00      	nop
- 8002e84:	200255b4 	.word	0x200255b4
+ 8002e84:	200255ac 	.word	0x200255ac
 
 08002e88 <rx_pin_pullup>:
  * 핀이라 뜬 입력은 우리 송신의 누화를 그대로 주워서, 실제로는 아무도
@@ -6020,7 +6020,7 @@ static HAL_StatusTypeDef uart_harden(void)
 }
  8002f2c:	4618      	mov	r0, r3
  8002f2e:	bd80      	pop	{r7, pc}
- 8002f30:	200255b4 	.word	0x200255b4
+ 8002f30:	200255ac 	.word	0x200255ac
 
 08002f34 <set_uart_baud>:
 
@@ -6086,7 +6086,7 @@ static HAL_StatusTypeDef set_uart_baud(uint32_t baud)
  8002f8a:	46bd      	mov	sp, r7
  8002f8c:	bd80      	pop	{r7, pc}
  8002f8e:	bf00      	nop
- 8002f90:	200255b4 	.word	0x200255b4
+ 8002f90:	200255ac 	.word	0x200255ac
 
 08002f94 <enter_state>:
 
@@ -6493,8 +6493,8 @@ static void enter_state(link_state_t st)
  800325c:	08011cc8 	.word	0x08011cc8
  8003260:	20005299 	.word	0x20005299
  8003264:	2000529a 	.word	0x2000529a
- 8003268:	200052bc 	.word	0x200052bc
- 800326c:	200052c0 	.word	0x200052c0
+ 8003268:	200052b4 	.word	0x200052b4
+ 800326c:	200052b8 	.word	0x200052b8
  8003270:	2000529c 	.word	0x2000529c
 
 08003274 <link_lost>:
@@ -6544,7 +6544,7 @@ static void link_lost(void)
  80032a8:	2000528c 	.word	0x2000528c
  80032ac:	20005295 	.word	0x20005295
  80032b0:	08011d18 	.word	0x08011d18
- 80032b4:	200255b4 	.word	0x200255b4
+ 80032b4:	200255ac 	.word	0x200255ac
 
 080032b8 <probe_retry>:
  * 들어가 있으면 "AT"에 절대 응답하지 않는다. 빠져나오려면 "+++"를 보내야
@@ -6695,7 +6695,7 @@ static void after_probe(void)
  8003396:	bd80      	pop	{r7, pc}
  8003398:	20005297 	.word	0x20005297
  800339c:	20005284 	.word	0x20005284
- 80033a0:	200255b4 	.word	0x200255b4
+ 80033a0:	200255ac 	.word	0x200255ac
  80033a4:	20005280 	.word	0x20005280
  80033a8:	20005290 	.word	0x20005290
 
@@ -6725,7 +6725,7 @@ static void after_echo_off(void)
 }
  80033c8:	bd80      	pop	{r7, pc}
  80033ca:	bf00      	nop
- 80033cc:	200255b4 	.word	0x200255b4
+ 80033cc:	200255ac 	.word	0x200255ac
 
 080033d0 <q_seq_at>:
  * (build_frame 의 NILM_WireSlow.seq). 수신기도 같은 자리를 읽는다.        */
@@ -6788,9 +6788,9 @@ static uint32_t q_seq_at(uint8_t i)
  8003430:	46bd      	mov	sp, r7
  8003432:	f85d 7b04 	ldr.w	r7, [sp], #4
  8003436:	4770      	bx	lr
- 8003438:	200248cc 	.word	0x200248cc
+ 8003438:	200248c4 	.word	0x200248c4
  800343c:	cccccccd 	.word	0xcccccccd
- 8003440:	200052c4 	.word	0x200052c4
+ 8003440:	200052bc 	.word	0x200052bc
 
 08003444 <win_mark_acked>:
 
@@ -6850,7 +6850,7 @@ static bool win_mark_acked(uint32_t seq)
  8003492:	3710      	adds	r7, #16
  8003494:	46bd      	mov	sp, r7
  8003496:	bd80      	pop	{r7, pc}
- 8003498:	200052b8 	.word	0x200052b8
+ 8003498:	200052b0 	.word	0x200052b0
  800349c:	200052a1 	.word	0x200052a1
 
 080034a0 <win_drop_front>:
@@ -6926,8 +6926,8 @@ static void win_drop_front(void)
  800350a:	4770      	bx	lr
  800350c:	200052a1 	.word	0x200052a1
  8003510:	200052a4 	.word	0x200052a4
- 8003514:	200052b4 	.word	0x200052b4
- 8003518:	200052b8 	.word	0x200052b8
+ 8003514:	200052ac 	.word	0x200052ac
+ 8003518:	200052b0 	.word	0x200052b0
 
 0800351c <win_reset>:
 
@@ -6965,7 +6965,7 @@ static void win_reset(void)
  800354a:	3301      	adds	r3, #1
  800354c:	71fb      	strb	r3, [r7, #7]
  800354e:	79fb      	ldrb	r3, [r7, #7]
- 8003550:	2b03      	cmp	r3, #3
+ 8003550:	2b01      	cmp	r3, #1
  8003552:	d9ec      	bls.n	800352e <win_reset+0x12>
   }
 }
@@ -6978,8 +6978,8 @@ static void win_reset(void)
  8003562:	bf00      	nop
  8003564:	200052a1 	.word	0x200052a1
  8003568:	200052a4 	.word	0x200052a4
- 800356c:	200052b4 	.word	0x200052b4
- 8003570:	200052b8 	.word	0x200052b8
+ 800356c:	200052ac 	.word	0x200052ac
+ 8003570:	200052b0 	.word	0x200052b0
 
 08003574 <crc16_ccitt>:
 
@@ -7593,17 +7593,17 @@ HAL_StatusTypeDef NILM_Link_Init(void)
  8003a24:	2000520c 	.word	0x2000520c
  8003a28:	2000527c 	.word	0x2000527c
  8003a2c:	20005284 	.word	0x20005284
- 8003a30:	200255b4 	.word	0x200255b4
+ 8003a30:	200255ac 	.word	0x200255ac
  8003a34:	20005280 	.word	0x20005280
- 8003a38:	200248cc 	.word	0x200248cc
- 8003a3c:	200248cd 	.word	0x200248cd
- 8003a40:	200248ce 	.word	0x200248ce
- 8003a44:	200248cf 	.word	0x200248cf
- 8003a48:	20025560 	.word	0x20025560
- 8003a4c:	200052c0 	.word	0x200052c0
+ 8003a38:	200248c4 	.word	0x200248c4
+ 8003a3c:	200248c5 	.word	0x200248c5
+ 8003a40:	200248c6 	.word	0x200248c6
+ 8003a44:	200248c7 	.word	0x200248c7
+ 8003a48:	20025558 	.word	0x20025558
+ 8003a4c:	200052b8 	.word	0x200052b8
  8003a50:	20005299 	.word	0x20005299
  8003a54:	2000529a 	.word	0x2000529a
- 8003a58:	200052bc 	.word	0x200052bc
+ 8003a58:	200052b4 	.word	0x200052b4
  8003a5c:	2000529c 	.word	0x2000529c
 
 08003a60 <NILM_Link_Poll>:
@@ -8046,7 +8046,7 @@ void NILM_Link_Poll(void)
  8003d1c:	20005218 	.word	0x20005218
  8003d20:	20005284 	.word	0x20005284
  8003d24:	2000527c 	.word	0x2000527c
- 8003d28:	200255b4 	.word	0x200255b4
+ 8003d28:	200255ac 	.word	0x200255ac
  8003d2c:	20005280 	.word	0x20005280
  8003d30:	20005297 	.word	0x20005297
  8003d34:	200051f6 	.word	0x200051f6
@@ -8454,13 +8454,13 @@ void NILM_Link_SendResult(const NILM_Result *res)
  8003f7a:	3708      	adds	r7, #8
  8003f7c:	46bd      	mov	sp, r7
  8003f7e:	bd80      	pop	{r7, pc}
- 8003f80:	200248ce 	.word	0x200248ce
- 8003f84:	200248cc 	.word	0x200248cc
+ 8003f80:	200248c6 	.word	0x200248c6
+ 8003f84:	200248c4 	.word	0x200248c4
  8003f88:	cccccccd 	.word	0xcccccccd
  8003f8c:	20005288 	.word	0x20005288
- 8003f90:	200248cd 	.word	0x200248cd
- 8003f94:	200052c4 	.word	0x200052c4
- 8003f98:	200248cf 	.word	0x200248cf
+ 8003f90:	200248c5 	.word	0x200248c5
+ 8003f94:	200052bc 	.word	0x200052bc
+ 8003f98:	200248c7 	.word	0x200248c7
 
 08003f9c <link_tx_pump>:
  * 한 번에 한 프레임만 링크에 얹는다. ESP 버퍼(2kB)보다 프레임(3.2kB)이
@@ -8687,7 +8687,7 @@ static void link_tx_pump(void)
   if (s_win_n >= NILM_LINK_WINDOW_N)
  80040e2:	4b33      	ldr	r3, [pc, #204]	@ (80041b0 <link_tx_pump+0x214>)
  80040e4:	781b      	ldrb	r3, [r3, #0]
- 80040e6:	2b03      	cmp	r3, #3
+ 80040e6:	2b01      	cmp	r3, #1
  80040e8:	d84e      	bhi.n	8004188 <link_tx_pump+0x1ec>
   {
     return;                       /* 창이 닫혔다 */
@@ -8795,21 +8795,21 @@ static void link_tx_pump(void)
  8004194:	46bd      	mov	sp, r7
  8004196:	bd80      	pop	{r7, pc}
  8004198:	2000529a 	.word	0x2000529a
- 800419c:	200052c0 	.word	0x200052c0
+ 800419c:	200052b8 	.word	0x200052b8
  80041a0:	20005299 	.word	0x20005299
- 80041a4:	200248cc 	.word	0x200248cc
+ 80041a4:	200248c4 	.word	0x200248c4
  80041a8:	cccccccd 	.word	0xcccccccd
- 80041ac:	200248ce 	.word	0x200248ce
+ 80041ac:	200248c6 	.word	0x200248c6
  80041b0:	200052a1 	.word	0x200052a1
- 80041b4:	200052b8 	.word	0x200052b8
+ 80041b4:	200052b0 	.word	0x200052b0
  80041b8:	20005203 	.word	0x20005203
  80041bc:	200052a4 	.word	0x200052a4
- 80041c0:	200052b4 	.word	0x200052b4
- 80041c4:	20025560 	.word	0x20025560
- 80041c8:	200052c4 	.word	0x200052c4
- 80041cc:	200248d0 	.word	0x200248d0
+ 80041c0:	200052ac 	.word	0x200052ac
+ 80041c4:	20025558 	.word	0x20025558
+ 80041c8:	200052bc 	.word	0x200052bc
+ 80041cc:	200248c8 	.word	0x200248c8
  80041d0:	20005288 	.word	0x20005288
- 80041d4:	200052bc 	.word	0x200052bc
+ 80041d4:	200052b4 	.word	0x200052b4
 
 080041d8 <NILM_Link_IsUp>:
 
@@ -8898,7 +8898,7 @@ uint32_t NILM_Link_GetBaud(void)
  800424c:	f85d 7b04 	ldr.w	r7, [sp], #4
  8004250:	4770      	bx	lr
  8004252:	bf00      	nop
- 8004254:	200255b4 	.word	0x200255b4
+ 8004254:	200255ac 	.word	0x200255ac
 
 08004258 <NILM_Link_GetStateName>:
 
@@ -8982,7 +8982,7 @@ uint32_t NILM_Link_GetQueueDepth(void)
  80042c8:	f85d 7b04 	ldr.w	r7, [sp], #4
  80042cc:	4770      	bx	lr
  80042ce:	bf00      	nop
- 80042d0:	200248ce 	.word	0x200248ce
+ 80042d0:	200248c6 	.word	0x200248c6
 
 080042d4 <NILM_Link_GetInflight>:
 /* 큐에 있는 것 중 "이미 보냈고 ACK를 기다리는" 장 수.
@@ -9019,7 +9019,7 @@ uint32_t NILM_Link_GetQueuePeak(void)
  80042f8:	f85d 7b04 	ldr.w	r7, [sp], #4
  80042fc:	4770      	bx	lr
  80042fe:	bf00      	nop
- 8004300:	200248cf 	.word	0x200248cf
+ 8004300:	200248c7 	.word	0x200248c7
 
 08004304 <NILM_Link_GetResentCount>:
 
@@ -9036,7 +9036,7 @@ uint32_t NILM_Link_GetResentCount(void)
  8004310:	f85d 7b04 	ldr.w	r7, [sp], #4
  8004314:	4770      	bx	lr
  8004316:	bf00      	nop
- 8004318:	20025560 	.word	0x20025560
+ 8004318:	20025558 	.word	0x20025558
 
 0800431c <NILM_Link_GetTxTotal>:
 
@@ -9408,7 +9408,7 @@ void GPDMA1_Channel4_IRQHandler(void)
  8004482:	bf00      	nop
  8004484:	bd80      	pop	{r7, pc}
  8004486:	bf00      	nop
- 8004488:	200256fc 	.word	0x200256fc
+ 8004488:	200256f4 	.word	0x200256f4
 
 0800448c <GPDMA1_Channel5_IRQHandler>:
 
@@ -9432,7 +9432,7 @@ void GPDMA1_Channel5_IRQHandler(void)
  8004496:	bf00      	nop
  8004498:	bd80      	pop	{r7, pc}
  800449a:	bf00      	nop
- 800449c:	20025684 	.word	0x20025684
+ 800449c:	2002567c 	.word	0x2002567c
 
 080044a0 <GPDMA1_Channel7_IRQHandler>:
 
@@ -9484,7 +9484,7 @@ void USART1_IRQHandler(void)
  80044c2:	bf00      	nop
  80044c4:	bd80      	pop	{r7, pc}
  80044c6:	bf00      	nop
- 80044c8:	200255b4 	.word	0x200255b4
+ 80044c8:	200255ac 	.word	0x200255ac
 
 080044cc <_read>:
   _kill(status, -1);
@@ -9588,7 +9588,7 @@ __attribute__((weak)) int _write(int file, char *ptr, int len)
  800453e:	3710      	adds	r7, #16
  8004540:	46bd      	mov	sp, r7
  8004542:	bd80      	pop	{r7, pc}
- 8004544:	20025780 	.word	0x20025780
+ 8004544:	20025778 	.word	0x20025778
 
 08004548 <_close>:
 
@@ -9750,8 +9750,8 @@ void *_sbrk(ptrdiff_t incr)
  800460a:	bd80      	pop	{r7, pc}
  800460c:	20044000 	.word	0x20044000
  8004610:	00002000 	.word	0x00002000
- 8004614:	20025564 	.word	0x20025564
- 8004618:	20025968 	.word	0x20025968
+ 8004614:	2002555c 	.word	0x2002555c
+ 8004618:	20025960 	.word	0x20025960
 
 0800461c <SystemInit>:
   * @param  None
@@ -10051,7 +10051,7 @@ void MX_TIM3_Init(void)
  80047aa:	3720      	adds	r7, #32
  80047ac:	46bd      	mov	sp, r7
  80047ae:	bd80      	pop	{r7, pc}
- 80047b0:	20025568 	.word	0x20025568
+ 80047b0:	20025560 	.word	0x20025560
  80047b4:	40000400 	.word	0x40000400
 
 080047b8 <HAL_TIM_Base_MspInit>:
@@ -10205,7 +10205,7 @@ void MX_USART1_UART_Init(void)
 }
  8004888:	bf00      	nop
  800488a:	bd80      	pop	{r7, pc}
- 800488c:	200255b4 	.word	0x200255b4
+ 800488c:	200255ac 	.word	0x200255ac
  8004890:	40013800 	.word	0x40013800
 
 08004894 <HAL_UART_MspInit>:
@@ -10605,11 +10605,11 @@ void HAL_UART_MspInit(UART_HandleTypeDef* uartHandle)
  8004b68:	40013800 	.word	0x40013800
  8004b6c:	44020c00 	.word	0x44020c00
  8004b70:	42020400 	.word	0x42020400
- 8004b74:	20025648 	.word	0x20025648
- 8004b78:	2002566c 	.word	0x2002566c
- 8004b7c:	20025684 	.word	0x20025684
+ 8004b74:	20025640 	.word	0x20025640
+ 8004b78:	20025664 	.word	0x20025664
+ 8004b7c:	2002567c 	.word	0x2002567c
  8004b80:	400202d0 	.word	0x400202d0
- 8004b84:	200256fc 	.word	0x200256fc
+ 8004b84:	200256f4 	.word	0x200256f4
  8004b88:	40020250 	.word	0x40020250
 
 08004b8c <Reset_Handler>:
@@ -10712,7 +10712,7 @@ LoopForever:
   ldr r2, =_sbss
  8004be0:	20000080 	.word	0x20000080
   ldr r4, =_ebss
- 8004be4:	20025964 	.word	0x20025964
+ 8004be4:	2002595c 	.word	0x2002595c
 
 08004be8 <ADC1_IRQHandler>:
  * @retval : None
@@ -11063,7 +11063,7 @@ int32_t BSP_PB_Init(Button_TypeDef Button, ButtonMode_TypeDef ButtonMode)
  8004dc0:	44020c00 	.word	0x44020c00
  8004dc4:	20000010 	.word	0x20000010
  8004dc8:	10110000 	.word	0x10110000
- 8004dcc:	20025774 	.word	0x20025774
+ 8004dcc:	2002576c 	.word	0x2002576c
  8004dd0:	08011d4c 	.word	0x08011d4c
  8004dd4:	20000014 	.word	0x20000014
  8004dd8:	20000018 	.word	0x20000018
@@ -11096,7 +11096,7 @@ void BSP_PB_IRQHandler(Button_TypeDef Button)
  8004dfe:	46bd      	mov	sp, r7
  8004e00:	bd80      	pop	{r7, pc}
  8004e02:	bf00      	nop
- 8004e04:	20025774 	.word	0x20025774
+ 8004e04:	2002576c 	.word	0x2002576c
 
 08004e08 <BSP_COM_Init>:
   * @param  COM_Init Pointer to a UART_HandleTypeDef structure that contains the
@@ -11169,7 +11169,7 @@ int32_t BSP_COM_Init(COM_TypeDef COM, COM_InitTypeDef *COM_Init)
  8004e5e:	46bd      	mov	sp, r7
  8004e60:	bd80      	pop	{r7, pc}
  8004e62:	bf00      	nop
- 8004e64:	20025780 	.word	0x20025780
+ 8004e64:	20025778 	.word	0x20025778
 
 08004e68 <MX_USART_Init>:
   * @param  COM_Init Pointer to a UART_HandleTypeDef structure that contains the
@@ -11594,7 +11594,7 @@ __weak void HAL_IncTick(void)
  80050e4:	4770      	bx	lr
  80050e6:	bf00      	nop
  80050e8:	20000020 	.word	0x20000020
- 80050ec:	20025814 	.word	0x20025814
+ 80050ec:	2002580c 	.word	0x2002580c
 
 080050f0 <HAL_GetTick>:
   * @note This function is declared as __weak to be overwritten in case of other
@@ -11614,7 +11614,7 @@ __weak uint32_t HAL_GetTick(void)
  80050fc:	f85d 7b04 	ldr.w	r7, [sp], #4
  8005100:	4770      	bx	lr
  8005102:	bf00      	nop
- 8005104:	20025814 	.word	0x20025814
+ 8005104:	2002580c 	.word	0x2002580c
 
 08005108 <LL_ADC_SetCommonClock>:
   *         @arg @ref LL_ADC_CLOCK_ASYNC_DIV128
@@ -38407,7 +38407,7 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  800f6f4:	0800f98f 	.word	0x0800f98f
  800f6f8:	0800f9c7 	.word	0x0800f9c7
  800f6fc:	0800f9ed 	.word	0x0800f9ed
- 800f700:	20025818 	.word	0x20025818
+ 800f700:	20025810 	.word	0x20025810
 
 0800f704 <stdio_exit_handler>:
  800f704:	4a02      	ldr	r2, [pc, #8]	@ (800f710 <stdio_exit_handler+0xc>)
@@ -38442,9 +38442,9 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  800f748:	f001 b814 	b.w	8010774 <_fflush_r>
  800f74c:	bd10      	pop	{r4, pc}
  800f74e:	bf00      	nop
- 800f750:	20025818 	.word	0x20025818
- 800f754:	20025880 	.word	0x20025880
- 800f758:	200258e8 	.word	0x200258e8
+ 800f750:	20025810 	.word	0x20025810
+ 800f754:	20025878 	.word	0x20025878
+ 800f758:	200258e0 	.word	0x200258e0
 
 0800f75c <global_stdio_init.part.0>:
  800f75c:	4b0c      	ldr	r3, [pc, #48]	@ (800f790 <global_stdio_init.part.0+0x34>)
@@ -38467,21 +38467,21 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  800f786:	e8bd 4010 	ldmia.w	sp!, {r4, lr}
  800f78a:	f7ff bf85 	b.w	800f698 <std>
  800f78e:	bf00      	nop
- 800f790:	20025950 	.word	0x20025950
+ 800f790:	20025948 	.word	0x20025948
  800f794:	0800f705 	.word	0x0800f705
- 800f798:	20025818 	.word	0x20025818
+ 800f798:	20025810 	.word	0x20025810
 
 0800f79c <__sfp_lock_acquire>:
  800f79c:	4801      	ldr	r0, [pc, #4]	@ (800f7a4 <__sfp_lock_acquire+0x8>)
  800f79e:	f000 ba34 	b.w	800fc0a <__retarget_lock_acquire_recursive>
  800f7a2:	bf00      	nop
- 800f7a4:	20025959 	.word	0x20025959
+ 800f7a4:	20025951 	.word	0x20025951
 
 0800f7a8 <__sfp_lock_release>:
  800f7a8:	4801      	ldr	r0, [pc, #4]	@ (800f7b0 <__sfp_lock_release+0x8>)
  800f7aa:	f000 ba2f 	b.w	800fc0c <__retarget_lock_release_recursive>
  800f7ae:	bf00      	nop
- 800f7b0:	20025959 	.word	0x20025959
+ 800f7b0:	20025951 	.word	0x20025951
 
 0800f7b4 <__sinit>:
  800f7b4:	b510      	push	{r4, lr}
@@ -38501,7 +38501,7 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  800f7d8:	e7f2      	b.n	800f7c0 <__sinit+0xc>
  800f7da:	bf00      	nop
  800f7dc:	0800f71d 	.word	0x0800f71d
- 800f7e0:	20025950 	.word	0x20025950
+ 800f7e0:	20025948 	.word	0x20025948
 
 0800f7e4 <_fwalk_sglue>:
  800f7e4:	e92d 43f8 	stmdb	sp!, {r3, r4, r5, r6, r7, r8, r9, lr}
@@ -38893,7 +38893,7 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  800fb3e:	b103      	cbz	r3, 800fb42 <_close_r+0x1a>
  800fb40:	6023      	str	r3, [r4, #0]
  800fb42:	bd38      	pop	{r3, r4, r5, pc}
- 800fb44:	20025954 	.word	0x20025954
+ 800fb44:	2002594c 	.word	0x2002594c
 
 0800fb48 <_lseek_r>:
  800fb48:	b538      	push	{r3, r4, r5, lr}
@@ -38911,7 +38911,7 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  800fb62:	b103      	cbz	r3, 800fb66 <_lseek_r+0x1e>
  800fb64:	6023      	str	r3, [r4, #0]
  800fb66:	bd38      	pop	{r3, r4, r5, pc}
- 800fb68:	20025954 	.word	0x20025954
+ 800fb68:	2002594c 	.word	0x2002594c
 
 0800fb6c <_read_r>:
  800fb6c:	b538      	push	{r3, r4, r5, lr}
@@ -38929,7 +38929,7 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  800fb86:	b103      	cbz	r3, 800fb8a <_read_r+0x1e>
  800fb88:	6023      	str	r3, [r4, #0]
  800fb8a:	bd38      	pop	{r3, r4, r5, pc}
- 800fb8c:	20025954 	.word	0x20025954
+ 800fb8c:	2002594c 	.word	0x2002594c
 
 0800fb90 <_write_r>:
  800fb90:	b538      	push	{r3, r4, r5, lr}
@@ -38947,7 +38947,7 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  800fbaa:	b103      	cbz	r3, 800fbae <_write_r+0x1e>
  800fbac:	6023      	str	r3, [r4, #0]
  800fbae:	bd38      	pop	{r3, r4, r5, pc}
- 800fbb0:	20025954 	.word	0x20025954
+ 800fbb0:	2002594c 	.word	0x2002594c
 
 0800fbb4 <__errno>:
  800fbb4:	4b01      	ldr	r3, [pc, #4]	@ (800fbbc <__errno+0x8>)
@@ -39078,7 +39078,7 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  800fcb2:	e7ca      	b.n	800fc4a <_free_r+0x22>
  800fcb4:	bd38      	pop	{r3, r4, r5, pc}
  800fcb6:	bf00      	nop
- 800fcb8:	20025960 	.word	0x20025960
+ 800fcb8:	20025958 	.word	0x20025958
 
 0800fcbc <sbrk_aligned>:
  800fcbc:	b570      	push	{r4, r5, r6, lr}
@@ -39108,7 +39108,7 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  800fcf6:	d1f2      	bne.n	800fcde <sbrk_aligned+0x22>
  800fcf8:	e7ef      	b.n	800fcda <sbrk_aligned+0x1e>
  800fcfa:	bf00      	nop
- 800fcfc:	2002595c 	.word	0x2002595c
+ 800fcfc:	20025954 	.word	0x20025954
 
 0800fd00 <_malloc_r>:
  800fd00:	e92d 43f8 	stmdb	sp!, {r3, r4, r5, r6, r7, r8, r9, lr}
@@ -39218,19 +39218,19 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  800fdf6:	6005      	str	r5, [r0, #0]
  800fdf8:	e7d6      	b.n	800fda8 <_malloc_r+0xa8>
  800fdfa:	bf00      	nop
- 800fdfc:	20025960 	.word	0x20025960
+ 800fdfc:	20025958 	.word	0x20025958
 
 0800fe00 <__malloc_lock>:
  800fe00:	4801      	ldr	r0, [pc, #4]	@ (800fe08 <__malloc_lock+0x8>)
  800fe02:	f7ff bf02 	b.w	800fc0a <__retarget_lock_acquire_recursive>
  800fe06:	bf00      	nop
- 800fe08:	20025958 	.word	0x20025958
+ 800fe08:	20025950 	.word	0x20025950
 
 0800fe0c <__malloc_unlock>:
  800fe0c:	4801      	ldr	r0, [pc, #4]	@ (800fe14 <__malloc_unlock+0x8>)
  800fe0e:	f7ff befd 	b.w	800fc0c <__retarget_lock_release_recursive>
  800fe12:	bf00      	nop
- 800fe14:	20025958 	.word	0x20025958
+ 800fe14:	20025950 	.word	0x20025950
 
 0800fe18 <__ssputs_r>:
  800fe18:	e92d 47f0 	stmdb	sp!, {r4, r5, r6, r7, r8, r9, sl, lr}
@@ -40390,7 +40390,7 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  80108ca:	6023      	str	r3, [r4, #0]
  80108cc:	bd38      	pop	{r3, r4, r5, pc}
  80108ce:	bf00      	nop
- 80108d0:	20025954 	.word	0x20025954
+ 80108d0:	2002594c 	.word	0x2002594c
 
 080108d4 <_isatty_r>:
  80108d4:	b538      	push	{r3, r4, r5, lr}
@@ -40406,7 +40406,7 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  80108ea:	b103      	cbz	r3, 80108ee <_isatty_r+0x1a>
  80108ec:	6023      	str	r3, [r4, #0]
  80108ee:	bd38      	pop	{r3, r4, r5, pc}
- 80108f0:	20025954 	.word	0x20025954
+ 80108f0:	2002594c 	.word	0x2002594c
 
 080108f4 <_sbrk_r>:
  80108f4:	b538      	push	{r3, r4, r5, lr}
@@ -40422,7 +40422,7 @@ static void UARTEx_SetNbDataToProcess(UART_HandleTypeDef *huart)
  801090a:	b103      	cbz	r3, 801090e <_sbrk_r+0x1a>
  801090c:	6023      	str	r3, [r4, #0]
  801090e:	bd38      	pop	{r3, r4, r5, pc}
- 8010910:	20025954 	.word	0x20025954
+ 8010910:	2002594c 	.word	0x2002594c
 
 08010914 <memchr>:
  8010914:	b2c9      	uxtb	r1, r1
