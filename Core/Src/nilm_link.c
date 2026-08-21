@@ -52,6 +52,11 @@ static uint16_t          s_rx_tail;          /* 메인 루프가 읽는 위치  
 static volatile uint32_t s_rx_lost;          /* 링이 꽉 차 버린 바이트 수   */
 static uint32_t          s_rx_total;         /* 누적 수신 바이트            */
 
+/* 마지막으로 한 바이트라도 도착한 시각. "되돌아오는 길이 살아 있나"의 유일한
+ * 직접 증거라서, 링에 넣지 못하고 버린 바이트까지 포함해 갱신한다(도착했다는
+ * 사실 자체가 신호이므로). 재전송을 걸어도 되는지 판단하는 데 쓴다.        */
+static volatile uint32_t s_rx_t0;
+
 /* 수신을 바이트 인터럽트로 세운다.
  * DMA 수신은 완전히 내리고(CR3.DMAR), 에러 인터럽트도 끈다(CR3.EIE):
  * HAL은 "DMA 수신 중 발생한 모든 에러"를 차단성으로 보고 채널을 통째로
@@ -82,6 +87,8 @@ void NILM_Link_RxIrq(void)
   {
     uint8_t  b   = (uint8_t)(huart1.Instance->RDR & 0xFFu);
     uint16_t nxt = (uint16_t)((s_rx_head + 1u) % RX_BUF_SIZE);
+
+    s_rx_t0 = HAL_GetTick();   /* 경로 생존 신호. 링에 못 넣어도 갱신한다 */
 
     if (nxt != s_rx_tail)
     {
@@ -605,6 +612,10 @@ static void enter_state(link_state_t st)
        * 첫 프레임 송신 전 50ms 가드 딜레이를 부여한다. (재접속 첫 프레임 헤더 손상 방지) */
       s_last_start  = HAL_GetTick() - NILM_LINK_MIN_SEND_GAP_MS + 50u;
       s_ack_t0      = HAL_GetTick();
+      /* 새 연결이므로 "경로가 막혀 있다"는 판정도 백지에서 시작한다.
+       * 접속 절차 동안 조용했던 것을 정체로 오해해 첫 재전송을 막으면
+       * 안 된다.                                                        */
+      s_rx_t0       = HAL_GetTick();
       /* 새 연결이므로 ACK 조립 창은 버린다. 이전 연결의 꼬리 바이트가 남아
        * 엉뚱한 seq로 맞춰지는 것을 막는다.                               */
       memset(s_ack_win, 0, sizeof(s_ack_win));
@@ -917,6 +928,7 @@ HAL_StatusTypeDef NILM_Link_Init(void)
   s_probe_curr_try = 0u;
   s_cipstart_fails = 0u;
   s_rx_total       = 0u;
+  s_rx_t0          = HAL_GetTick();
   s_tx_total       = 0u;
   s_probe_n        = 0u;
   s_escape_sweep = false;
@@ -1233,10 +1245,15 @@ void NILM_Link_SendResult(const NILM_Result *res)
 
 /* 큐를 ACK 속도에 맞춰 내보낸다. ST_UP인 동안 Poll이 매 회 호출한다.
  *
- * 한 번에 한 프레임만 링크에 얹는다. ESP 버퍼(2kB)보다 프레임(3.2kB)이
- * 크기 때문에, 여러 장을 연달아 밀어 넣으면 WiFi가 잠깐만 멎어도 전부
- * 깨진다. ACK를 받고 나서 다음 장을 보내면 링크에 떠 있는 것은 항상 한
- * 장뿐이고, 멎은 동안 새로 만들어진 결과는 큐에서 기다린다.               */
+ * ESP 버퍼(2kB)가 프레임(3.2kB)보다 작아서, 이 함수의 유일한 목표는
+ * "선로에 얹는 총량을 절대 늘리지 않는 것"이다. 세 겹으로 막는다:
+ *   1) 창(W=2)      - ACK 없이 떠 있을 수 있는 장수 상한
+ *   2) 페이싱(350ms) - 새 장이든 재전송이든 이 간격 안에 두 번 못 나간다
+ *   3) 생존 확인     - 되돌아오는 길이 막힌 동안에는 재전송하지 않는다
+ *
+ * 2)와 3)이 없던 때가 이번 고장이었다. 재전송이 페이싱 밖에 있어서 정체
+ * 구간의 부하가 6.4kB/s -> 13~19kB/s로 뛰었고, 이미 넘치던 ESP가 그만큼 더
+ * 흘렸다. 한 장짜리 딸꾹질이 6장짜리 구멍(seq 194~199)이 된 경로다.       */
 static void link_tx_pump(void)
 {
   uint32_t now = HAL_GetTick();
@@ -1287,15 +1304,45 @@ static void link_tx_pump(void)
   if ((s_win_n > 0u) && !s_win_acked[0] &&
       ((now - s_win_t0[0]) >= NILM_LINK_ACK_TIMEOUT_MS))
   {
-    if (s_win_retry[0] < NILM_LINK_TX_RETRIES)
+    /* 아직 포기하지 않는 조건: 재전송 한도가 남았거나, 큐에 자리가 넉넉하다.
+     * 시간이 아니라 자리로 판단한다 - 예전에는 한도(3초)를 넘기면 큐가 텅
+     * 비어 있어도 그 자리에서 버려서, 20초를 버티라고 만든 큐가 쓰이지도
+     * 못한 채 연속된 seq 뭉텅이가 사라졌다.                               */
+    bool keep = (s_win_retry[0] < NILM_LINK_TX_RETRIES) ||
+                (s_q_count < NILM_LINK_QUEUE_DROP_LEVEL);
+
+    if (keep)
     {
-      s_win_retry[0]++;
-      s_win_t0[0] = now;
-      s_resent++;
-      memcpy(s_tx_frame, s_q[s_q_head], NILM_LINK_FRAME_SIZE);
-      tx_start(s_tx_frame, (uint16_t)NILM_LINK_FRAME_SIZE);
+      /* 재전송을 실제로 내보내도 되는가.
+       *  - 되돌아오는 길이 살아 있어야 한다. 막힌 동안 3.2kB를 밀어 넣으면
+       *    도착도 못 하면서 ESP 버퍼만 채워 뒤따르는 멀쩡한 프레임까지
+       *    죽인다(이번 고장의 실제 증폭 경로다).
+       *  - 재전송도 새 장과 같은 페이싱 예산을 쓴다. 예전에는 여기서
+       *    s_last_start 를 갱신하지 않아, "재전송 3.2kB 직후 곧바로 새 장
+       *    3.2kB"가 간격 없이 나갈 수 있었다.
+       *  - 둘 다 아니어도 아주 오래 조용했으면 탐침 한 장은 내보낸다
+       *    (안 보내면 ACK도 안 오는 데드락 방지).                        */
+      uint32_t quiet   = now - s_rx_t0;
+      uint32_t idle_tx = now - s_last_start;
+
+      if (((quiet < NILM_LINK_RX_QUIET_MS) &&
+           (idle_tx >= NILM_LINK_MIN_SEND_GAP_MS)) ||
+          (idle_tx >= NILM_LINK_TX_PROBE_MS))
+      {
+        if (s_win_retry[0] < 0xFFu)
+        {
+          s_win_retry[0]++;
+        }
+        s_win_t0[0]  = now;
+        s_last_start = now;          /* 재전송도 페이싱 예산에 포함 */
+        s_resent++;
+        memcpy(s_tx_frame, s_q[s_q_head], NILM_LINK_FRAME_SIZE);
+        tx_start(s_tx_frame, (uint16_t)NILM_LINK_FRAME_SIZE);
+      }
+      /* 내보냈든 미뤘든, 맨 앞이 밀려 있는 동안에는 새 장을 얹지 않는다. */
       return;
     }
+
     /* 포기: 이 장은 버리고 창과 큐를 함께 전진시킨다. 창 베이스를 같이
      * 옮기지 않으면 영영 안 올 ACK를 기다리며 창이 다시 안 열린다.        */
     s_q_head = (uint8_t)((s_q_head + 1u) % NILM_LINK_QUEUE_N);
