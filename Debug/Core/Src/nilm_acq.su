@@ -1,7 +1,7 @@
-../Core/Src/nilm_acq.c:104:13:NILM_ProcessHalf	56	static
-../Core/Src/nilm_acq.c:196:19:NILM_Start	24	static
-../Core/Src/nilm_acq.c:232:19:NILM_GetBlock	24	static,ignoring_inline_asm
-../Core/Src/nilm_acq.c:247:10:NILM_GetOverrunCount	4	static
-../Core/Src/nilm_acq.c:256:6:HAL_ADC_ConvHalfCpltCallback	16	static
-../Core/Src/nilm_acq.c:264:6:HAL_ADC_ConvCpltCallback	16	static
-../Core/Src/nilm_acq.c:272:6:HAL_ADC_ErrorCallback	16	static
+../Core/Src/nilm_acq.c:110:13:NILM_ProcessHalf	96	static
+../Core/Src/nilm_acq.c:212:19:NILM_Start	24	static
+../Core/Src/nilm_acq.c:248:19:NILM_GetBlock	24	static,ignoring_inline_asm
+../Core/Src/nilm_acq.c:263:10:NILM_GetOverrunCount	4	static
+../Core/Src/nilm_acq.c:272:6:HAL_ADC_ConvHalfCpltCallback	16	static
+../Core/Src/nilm_acq.c:280:6:HAL_ADC_ConvCpltCallback	16	static
+../Core/Src/nilm_acq.c:288:6:HAL_ADC_ErrorCallback	16	static

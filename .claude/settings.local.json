@@ -91,7 +91,11 @@
       "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_takeover.py\")",
       "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_heartbeat.py\")",
       "Bash(PYTHONIOENCODING=utf-8 timeout 300 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/sim_window.py\")",
-      "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_reorder.py\")"
+      "Bash(PYTHONIOENCODING=utf-8 timeout 120 python \"C:/Users/jeong/AppData/Local/Temp/claude/D--stm-project-NILM-ECE-IF/21da3173-2d01-47f2-ac6a-92dde87d58a6/scratchpad/test_reorder.py\")",
+      "Bash(python -m py_compile nilm_receiver.py)",
+      "Bash(find \"/c/ST/STM32CubeIDE_1.12.0\" -maxdepth 6 -name \"arm-none-eabi-gcc.exe\" 2>/dev/null | head -3)",
+      "Bash(git rev-list *)",
+      "Bash(git push *)"
     ]
   }
 }
