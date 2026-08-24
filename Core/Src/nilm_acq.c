@@ -130,40 +130,36 @@ static void NILM_ProcessHalf(const uint32_t *src)
 
     sum_volt += raw_v_r1;  /* 전압은 랭크1 기준으로 누적 */
 
-    /* 클리핑 판정은 기존과 동일하게 하드웨어 고정 기준점(8192) 사용 */
-    int32_t d_high = (int32_t)raw_high - NILM_ADC_MID;
-    int32_t d_low  = (int32_t)raw_low  - NILM_ADC_MID;
-    int32_t v_r1   = (int32_t)raw_v_r1 - NILM_ADC_MID;
-    int32_t v_r2   = (int32_t)raw_v_r2 - NILM_ADC_MID;
-    int32_t d_volt;
+    /* 클리핑 판정은 기존 고정값이 아닌, 정밀하게 추적된 오프셋 기준(f_high, f_low)으로 수행하여 상하 대칭성 확보 */
+    float f_high = (float)raw_high - s_offset_high;
+    float f_low  = (float)raw_low  - s_offset_low;
+    float f_v_r1 = (float)raw_v_r1 - s_offset_volt;
+    float f_v_r2 = (float)raw_v_r2 - s_offset_volt;
+    float f_volt;
     
     /* 비대칭 클리핑으로 인한 오프셋 왜곡을 막기 위해, 클리핑되지 않은 샘플만 누적 */
-    if ((d_high < NILM_CLIP_LIMIT_CNT) && (d_high > -NILM_CLIP_LIMIT_CNT)) {
+    if ((f_high < NILM_CLIP_LIMIT_CNT) && (f_high > -NILM_CLIP_LIMIT_CNT)) {
       sum_high += raw_high;
       count_high++;
     }
-    if ((d_low < NILM_CLIP_LIMIT_CNT) && (d_low > -NILM_CLIP_LIMIT_CNT)) {
+    if ((f_low < NILM_CLIP_LIMIT_CNT) && (f_low > -NILM_CLIP_LIMIT_CNT)) {
       sum_low += raw_low;
       count_low++;
     }
 
-    /* 실제 전류 변환에는 각 채널별로 추적된 정밀 오프셋(float)을 적용 */
-    float f_high = (float)raw_high - s_offset_high;
-    float f_low  = (float)raw_low  - s_offset_low;
-
     /* --- 전류 채널: 클리핑 감지 + 자동 레인지 선택 ---------------------- */
-    if ((d_low < NILM_CLIP_LIMIT_CNT) && (d_low > -NILM_CLIP_LIMIT_CNT))
+    if ((f_low < NILM_CLIP_LIMIT_CNT) && (f_low > -NILM_CLIP_LIMIT_CNT))
     {
       /* 작은 전류: 고이득 경로 사용. */
       blk->current[i] = f_low * NILM_ADC_LSB / NILM_SENS_LOW;
       blk->range[i]   = NILM_RANGE_LOW;
-      d_volt          = v_r2;                    /* 같은 랭크(2)의 전압 사용 */
-      blk->voltage[i] = ((float)raw_v_r2 - s_offset_volt) * NILM_ADC_LSB * NILM_VOLT_SCALE;
+      f_volt          = f_v_r2;                    /* 같은 랭크(2)의 전압 사용 */
+      blk->voltage[i] = f_volt * NILM_ADC_LSB * NILM_VOLT_SCALE;
     }
     else
     {
       blk->clip_low_count++;
-      if ((d_high < NILM_CLIP_LIMIT_CNT) && (d_high > -NILM_CLIP_LIMIT_CNT))
+      if ((f_high < NILM_CLIP_LIMIT_CNT) && (f_high > -NILM_CLIP_LIMIT_CNT))
       {
         /* 큰 전류: 저이득 경로로 폴백 */
         blk->current[i] = f_high * NILM_ADC_LSB / NILM_SENS_HIGH;
@@ -173,15 +169,15 @@ static void NILM_ProcessHalf(const uint32_t *src)
       {
         /* 두 경로 모두 클리핑: 부호만 살려 측정 한계값으로 포화 처리 */
         blk->clip_high_count++;
-        blk->current[i] = (d_high >= 0) ? NILM_I_SAT_A : -NILM_I_SAT_A;
+        blk->current[i] = (f_high >= 0) ? NILM_I_SAT_A : -NILM_I_SAT_A;
         blk->range[i]   = NILM_RANGE_OVER;
       }
-      d_volt = v_r1;                             /* 같은 랭크(1)의 전압 사용 */
-      blk->voltage[i] = ((float)raw_v_r1 - s_offset_volt) * NILM_ADC_LSB * NILM_VOLT_SCALE;
+      f_volt = f_v_r1;                             /* 같은 랭크(1)의 전압 사용 */
+      blk->voltage[i] = f_volt * NILM_ADC_LSB * NILM_VOLT_SCALE;
     }
 
     /* --- 전압 채널: 클리핑 카운트 -------------------------------- */
-    if ((d_volt >= NILM_CLIP_LIMIT_CNT) || (d_volt <= -NILM_CLIP_LIMIT_CNT))
+    if ((f_volt >= NILM_CLIP_LIMIT_CNT) || (f_volt <= -NILM_CLIP_LIMIT_CNT))
     {
       blk->clip_volt_count++;
     }
