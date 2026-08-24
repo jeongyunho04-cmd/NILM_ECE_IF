@@ -116,6 +116,7 @@ static void NILM_ProcessHalf(const uint32_t *src)
   blk->clip_volt_count = 0u;
 
   uint32_t sum_high = 0u, sum_low = 0u, sum_volt = 0u;
+  uint32_t count_high = 0u, count_low = 0u;
 
   for (uint32_t i = 0u; i < NILM_BLOCK_SAMPLES; i++)
   {
@@ -127,8 +128,6 @@ static void NILM_ProcessHalf(const uint32_t *src)
     uint16_t raw_v_r1 = (uint16_t)(w0 >> 16);
     uint16_t raw_v_r2 = (uint16_t)(w1 >> 16);
 
-    sum_high += raw_high;
-    sum_low  += raw_low;
     sum_volt += raw_v_r1;  /* 전압은 랭크1 기준으로 누적 */
 
     /* 클리핑 판정은 기존과 동일하게 하드웨어 고정 기준점(8192) 사용 */
@@ -137,20 +136,22 @@ static void NILM_ProcessHalf(const uint32_t *src)
     int32_t v_r1   = (int32_t)raw_v_r1 - NILM_ADC_MID;
     int32_t v_r2   = (int32_t)raw_v_r2 - NILM_ADC_MID;
     int32_t d_volt;
+    
+    /* 비대칭 클리핑으로 인한 오프셋 왜곡을 막기 위해, 클리핑되지 않은 샘플만 누적 */
+    if ((d_high < NILM_CLIP_LIMIT_CNT) && (d_high > -NILM_CLIP_LIMIT_CNT)) {
+      sum_high += raw_high;
+      count_high++;
+    }
+    if ((d_low < NILM_CLIP_LIMIT_CNT) && (d_low > -NILM_CLIP_LIMIT_CNT)) {
+      sum_low += raw_low;
+      count_low++;
+    }
 
     /* 실제 전류 변환에는 각 채널별로 추적된 정밀 오프셋(float)을 적용 */
     float f_high = (float)raw_high - s_offset_high;
     float f_low  = (float)raw_low  - s_offset_low;
 
-    /* --- 전류 채널: 클리핑 감지 + 자동 레인지 선택 ----------------------
-     * 판정 순서가 안전한 이유: ADC_low는 ADC_high를 14.7배 더 증폭한
-     * 신호라서, ADC_low가 클리핑이 아니면 ADC_high는 절대 클리핑일 수
-     * 없다. 따라서 low -> high -> 범위초과 순으로만 검사하면 된다.
-     *
-     * 전압 샘플은 "실제로 채택된 전류 샘플과 같은 랭크"에서 가져온다.
-     * 듀얼 동시 모드에서는 같은 랭크의 ADC1/ADC2 변환이 같은 순간에
-     * 일어나므로, 이렇게 하면 어떤 레인지를 쓰든 (V,I) 쌍의 시간차가
-     * 0이 되어 V-I 위상 측정에 스큐가 생기지 않는다.                       */
+    /* --- 전류 채널: 클리핑 감지 + 자동 레인지 선택 ---------------------- */
     if ((d_low < NILM_CLIP_LIMIT_CNT) && (d_low > -NILM_CLIP_LIMIT_CNT))
     {
       /* 작은 전류: 고이득 경로 사용. */
@@ -187,13 +188,18 @@ static void NILM_ProcessHalf(const uint32_t *src)
   }
 
   /* --- 블록 주기 평균을 이용한 DC 오프셋 IIR 필터 갱신 --- */
-  float avg_high = (float)sum_high / (float)NILM_BLOCK_SAMPLES;
-  float avg_low  = (float)sum_low  / (float)NILM_BLOCK_SAMPLES;
   float avg_volt = (float)sum_volt / (float)NILM_BLOCK_SAMPLES;
-
-  s_offset_high = s_offset_high * (1.0f - OFFSET_IIR_ALPHA) + avg_high * OFFSET_IIR_ALPHA;
-  s_offset_low  = s_offset_low  * (1.0f - OFFSET_IIR_ALPHA) + avg_low  * OFFSET_IIR_ALPHA;
   s_offset_volt = s_offset_volt * (1.0f - OFFSET_IIR_ALPHA) + avg_volt * OFFSET_IIR_ALPHA;
+
+  if (count_high > 0u) {
+    float avg_high = (float)sum_high / (float)count_high;
+    s_offset_high = s_offset_high * (1.0f - OFFSET_IIR_ALPHA) + avg_high * OFFSET_IIR_ALPHA;
+  }
+  
+  if (count_low > 0u) {
+    float avg_low = (float)sum_low / (float)count_low;
+    s_offset_low = s_offset_low * (1.0f - OFFSET_IIR_ALPHA) + avg_low * OFFSET_IIR_ALPHA;
+  }
 
   blk->seq = s_seq++;
 
