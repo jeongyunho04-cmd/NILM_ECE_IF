@@ -91,6 +91,12 @@
 
 static uint32_t s_dma_buf[2u * NILM_HALF_WORDS];   /* 4KiB, 절반씩 교대 사용 */
 
+/* 독립적인 채널 오프셋 추적 (약 1.6초 시상수의 IIR 필터) */
+static float s_offset_high = (float)NILM_ADC_MID;
+static float s_offset_low  = (float)NILM_ADC_MID;
+static float s_offset_volt = (float)NILM_ADC_MID;
+#define OFFSET_IIR_ALPHA   0.01f
+
 /* 결과 더블 버퍼: ISR이 한쪽을 채우는 동안 메인 루프가 다른 쪽을 읽는다 */
 static NILM_Block          s_block[2];
 static volatile NILM_Block *s_ready;     /* 완성된 최신 블록 (NULL=없음)      */
@@ -109,17 +115,32 @@ static void NILM_ProcessHalf(const uint32_t *src)
   blk->clip_high_count = 0u;
   blk->clip_volt_count = 0u;
 
+  uint32_t sum_high = 0u, sum_low = 0u, sum_volt = 0u;
+
   for (uint32_t i = 0u; i < NILM_BLOCK_SAMPLES; i++)
   {
     uint32_t w0 = src[NILM_WORDS_PER_SAMPLE * i];        /* high | V(랭크1)  */
     uint32_t w1 = src[NILM_WORDS_PER_SAMPLE * i + 1u];   /* low  | V(랭크2)  */
 
-    /* 8192(=0V)를 빼서 부호 있는 차동 카운트로 변환 */
-    int32_t d_high = (int32_t)(w0 & 0xFFFFu) - NILM_ADC_MID;
-    int32_t d_low  = (int32_t)(w1 & 0xFFFFu) - NILM_ADC_MID;
-    int32_t v_r1   = (int32_t)(w0 >> 16) - NILM_ADC_MID;
-    int32_t v_r2   = (int32_t)(w1 >> 16) - NILM_ADC_MID;
+    uint16_t raw_high = w0 & 0xFFFFu;
+    uint16_t raw_low  = w1 & 0xFFFFu;
+    uint16_t raw_v_r1 = (uint16_t)(w0 >> 16);
+    uint16_t raw_v_r2 = (uint16_t)(w1 >> 16);
+
+    sum_high += raw_high;
+    sum_low  += raw_low;
+    sum_volt += raw_v_r1;  /* 전압은 랭크1 기준으로 누적 */
+
+    /* 클리핑 판정은 기존과 동일하게 하드웨어 고정 기준점(8192) 사용 */
+    int32_t d_high = (int32_t)raw_high - NILM_ADC_MID;
+    int32_t d_low  = (int32_t)raw_low  - NILM_ADC_MID;
+    int32_t v_r1   = (int32_t)raw_v_r1 - NILM_ADC_MID;
+    int32_t v_r2   = (int32_t)raw_v_r2 - NILM_ADC_MID;
     int32_t d_volt;
+
+    /* 실제 전류 변환에는 각 채널별로 추적된 정밀 오프셋(float)을 적용 */
+    float f_high = (float)raw_high - s_offset_high;
+    float f_low  = (float)raw_low  - s_offset_low;
 
     /* --- 전류 채널: 클리핑 감지 + 자동 레인지 선택 ----------------------
      * 판정 순서가 안전한 이유: ADC_low는 ADC_high를 14.7배 더 증폭한
@@ -132,25 +153,11 @@ static void NILM_ProcessHalf(const uint32_t *src)
      * 0이 되어 V-I 위상 측정에 스큐가 생기지 않는다.                       */
     if ((d_low < NILM_CLIP_LIMIT_CNT) && (d_low > -NILM_CLIP_LIMIT_CNT))
     {
-      /* 작은 전류: 고이득 경로 사용. U3가 반전 증폭기이므로 부호를
-       * 부호는 붙이지 않는다. 원래 여기에 "U3가 반전 증폭기이므로 되돌린다"
-       * 며 마이너스가 있었는데, 실측 결과 그러면 LOW 경로가 HIGH 경로와
-       * 정반대 극성이 된다:
-       *   주전자(HIGH 전용) P = +1225W, V-I 위상 -2.2도  -> 정상
-       *   인두기(LOW  전용) P =  -68W,  V-I 위상 -178도  -> 뒤집힘
-       * 두 측정 사이에 CT는 건드리지 않았으므로 CT 방향 문제가 아니다.
-       * 회로도상 U3는 반전단이 맞으니(이득식이 75k/5.1k) 어딘가에 반전이
-       * 하나 더 있다는 뜻이다 - ADC 차동 입력쌍이 뒤바뀐 것으로 보인다.
-       * 원인이 무엇이든 실측이 기준이라 소프트웨어 반전을 걷어낸다.
-       *
-       * 이 버그는 위상만이 아니라 파형 자체를 망가뜨리고 있었다. 한 주기
-       * 안에서 LOW/HIGH를 오가는 블록은 전환 지점마다 파형이 뒤집혀,
-       * 짝수 고조파가 폭증했다(실측 ih2/ih1: 혼재 블록 93.9% vs
-       * 단일 레인지 1.2%). 큰 부하에서 레인지가 섞이면 데이터가 통째로
-       * 못 쓰게 되므로 위상 교정보다 이쪽이 더 중요한 수정이다.           */
-      blk->current[i] = (float)d_low * NILM_ADC_LSB / NILM_SENS_LOW;
+      /* 작은 전류: 고이득 경로 사용. */
+      blk->current[i] = f_low * NILM_ADC_LSB / NILM_SENS_LOW;
       blk->range[i]   = NILM_RANGE_LOW;
       d_volt          = v_r2;                    /* 같은 랭크(2)의 전압 사용 */
+      blk->voltage[i] = ((float)raw_v_r2 - s_offset_volt) * NILM_ADC_LSB * NILM_VOLT_SCALE;
     }
     else
     {
@@ -158,7 +165,7 @@ static void NILM_ProcessHalf(const uint32_t *src)
       if ((d_high < NILM_CLIP_LIMIT_CNT) && (d_high > -NILM_CLIP_LIMIT_CNT))
       {
         /* 큰 전류: 저이득 경로로 폴백 */
-        blk->current[i] = (float)d_high * NILM_ADC_LSB / NILM_SENS_HIGH;
+        blk->current[i] = f_high * NILM_ADC_LSB / NILM_SENS_HIGH;
         blk->range[i]   = NILM_RANGE_HIGH;
       }
       else
@@ -169,15 +176,24 @@ static void NILM_ProcessHalf(const uint32_t *src)
         blk->range[i]   = NILM_RANGE_OVER;
       }
       d_volt = v_r1;                             /* 같은 랭크(1)의 전압 사용 */
+      blk->voltage[i] = ((float)raw_v_r1 - s_offset_volt) * NILM_ADC_LSB * NILM_VOLT_SCALE;
     }
 
-    /* --- 전압 채널: 보정 + 클리핑 카운트 -------------------------------- */
-    blk->voltage[i] = (float)d_volt * NILM_ADC_LSB * NILM_VOLT_SCALE;
+    /* --- 전압 채널: 클리핑 카운트 -------------------------------- */
     if ((d_volt >= NILM_CLIP_LIMIT_CNT) || (d_volt <= -NILM_CLIP_LIMIT_CNT))
     {
       blk->clip_volt_count++;
     }
   }
+
+  /* --- 블록 주기 평균을 이용한 DC 오프셋 IIR 필터 갱신 --- */
+  float avg_high = (float)sum_high / (float)NILM_BLOCK_SAMPLES;
+  float avg_low  = (float)sum_low  / (float)NILM_BLOCK_SAMPLES;
+  float avg_volt = (float)sum_volt / (float)NILM_BLOCK_SAMPLES;
+
+  s_offset_high = s_offset_high * (1.0f - OFFSET_IIR_ALPHA) + avg_high * OFFSET_IIR_ALPHA;
+  s_offset_low  = s_offset_low  * (1.0f - OFFSET_IIR_ALPHA) + avg_low  * OFFSET_IIR_ALPHA;
+  s_offset_volt = s_offset_volt * (1.0f - OFFSET_IIR_ALPHA) + avg_volt * OFFSET_IIR_ALPHA;
 
   blk->seq = s_seq++;
 
