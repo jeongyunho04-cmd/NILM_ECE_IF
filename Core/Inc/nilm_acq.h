@@ -58,6 +58,19 @@ const NILM_Block *NILM_GetBlock(void);
 /* 메인 루프가 못 따라가서 버려진 블록의 누적 개수 (0이어야 정상) */
 uint32_t NILM_GetOverrunCount(void);
 
+/* ADC_low 경로의 추적 DC 오프셋을 "8192 기준 편차 x 16" 으로 반환 (진단용).
+ *
+ * LOW 경로는 x14.7 증폭단이라 채널 DC 오프셋이 수백 카운트씩 나오고, 그
+ * 값이 LOW/HIGH 전환점의 계단(= 짝수 고조파)을 좌우한다. 그런데 펌웨어
+ * 안에서만 보이면 실측으로 확인할 방법이 없어서, 프레임의 예비 2바이트에
+ * 실어 CSV 까지 내보낸다.
+ *
+ * 1/16 카운트 단위인 이유: 1카운트(=402.8uV, LOW 로 576uA)로는 느린 드리프트가
+ * 계단으로만 보인다. x16 이면 분해능 25uV, 표현 범위 +/-2048 카운트로
+ * OFFSET_MAX_DEV(768) 를 넉넉히 덮는다.
+ * 수신기에서 16으로 나누면 카운트 단위가 된다.                             */
+int16_t NILM_GetOffsetLowQ4(void);
+
 #ifdef __cplusplus
 }
 #endif

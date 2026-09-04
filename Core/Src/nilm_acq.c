@@ -32,6 +32,8 @@
 #include "adc.h"
 #include "tim.h"
 
+#include <stdbool.h>
+
 /* ------------------------------------------------------------------------- */
 /* 보정 상수                                                                  */
 /* ------------------------------------------------------------------------- */
@@ -39,9 +41,30 @@
 #define NILM_ADC_MID         8192       /* 14비트 오프셋 바이너리의 0V 코드   */
 #define NILM_ADC_LSB         (NILM_VREF / 8192.0f)   /* 1카운트 = 402.8uV     */
 
-/* --- 전류 경로 --- */
+/* --- 전류 경로 ---
+ * 여기 있는 값은 저항 명목값이다. 의도적인 선택이므로 실측값으로 바꾸기
+ * 전에 아래를 읽을 것.
+ *
+ * 2026-08-26 에 DMM 으로 실측한 값 (LTspice CTandVolt.asc 넷리스트와 일치):
+ *   R8  부담저항   27.0   -> 27.1        (+0.37%)
+ *   R9/R10 (U1)    6.8k/2.7k -> 6.69k/2.67k
+ *   R5/R4  (U3)    75k/5.1k  -> 74.8k/5.04k
+ * 이 값을 넣으면:
+ *   SENS_HIGH 0.047500 -> 0.047501  (+0.002%. 부담저항 상승과 U1 이득
+ *                                    하락이 거의 정확히 상쇄된다)
+ *   SENS_LOW  0.698529 -> 0.704977  (+0.92%. 어긋난 건 U3 이득 한쪽뿐)
+ * 즉 LOW 레인지 전류/전력이 명목값 기준으로 0.92% 높게 나온다.
+ *
+ * 그런데도 명목값을 유지하는 이유: 지금까지 모은 학습 데이터셋이 전부
+ * 명목값으로 수집됐다. 여기만 바꾸면 그 이후 데이터가 예전 데이터와 0.92%
+ * 어긋난 눈금을 갖게 되고, 그 불연속이 NILM 특징에는 절대 정확도보다 더
+ * 해롭다. 어차피 이 오차는 LOW 레인지 전체에 걸린 상수배라 분류에는 영향이
+ * 없다.
+ *
+ * 절대 정확도가 필요해지면(예: 기준 계측기와 맞춰야 할 때) 위 실측값으로
+ * 바꾸고, 기존 데이터의 순수 LOW 구간에 0.99085 를 곱해 맞추면 된다.       */
 #define NILM_CT_RATIO        2000.0f    /* SCT-013-100: 100A -> 50mA          */
-#define NILM_R_BURDEN        27.0f      /* 부담저항 R8 [ohm]                  */
+#define NILM_R_BURDEN        27.0f      /* 부담저항 R8 [ohm] (명목)           */
 #define NILM_GAIN_HIGH       (1.0f + 6800.0f / 2700.0f)   /* U1 이득: 3.5185  */
 #define NILM_GAIN_LOW_EXTRA  (75000.0f / 5100.0f)         /* U3 이득: 14.706
                                                              (반전 증폭기)    */
@@ -68,14 +91,41 @@
  *
  * ZMPT-101B는 개체 편차가 크므로 보드/센서를 바꾸면 다시 트리밍할 것:
  *   새 값 = 현재값 x (기준 계측기 전압 / 보드가 읽은 Vrms)
- * 부담저항을 바꿔도 비례해서 다시 잡아야 한다(220옴이면 200/220을 곱함). */
+ *
+ * !! 저항값으로는 건드리지 말 것 !!
+ * 위 "200옴 기준"은 옛 유도식의 흔적일 뿐이고, 실제 회로는 R12=220옴이다
+ * (CTandVolt.asc). 307.9는 기준 계측기와 맞춘 실측 트리밍 값이라 실제
+ * 부담저항도 U4 이득도 ZMPT 개체 편차도 이미 전부 흡수하고 있다. 넷리스트
+ * 값을 보고 200/220 같은 보정을 곱하면 오히려 틀어진다.
+ * 전류 경로와 달리 여기는 저항 실측이 필요 없다 - 기준 계측기가 답이다.
+ * (참고: 넷리스트의 R12=220, R14=27k, R15=2.2k 는 전부 명목값 그대로라
+ *  전압 쪽은 이번에 실측하지 않은 것으로 보인다. 어차피 불필요하다)      */
 #define NILM_VOLT_SCALE      307.9f
 
 /* --- 클리핑 판정 ---
  * 클리핑은 ADC 포화가 아니라 op-amp(MCP6001) 출력 포화로 먼저 발생한다.
  * (레일-투-레일이지만 레일에서 약 25mV 안쪽까지만 출력 가능
- *   => 유효 차동 스윙 약 +/-1.62V)
- * 오프셋/부품 편차 여유를 두고 +/-1.55V부터 클리핑으로 간주한다.             */
+ *   => 유효 차동 스윙 약 +/-1.62V = +/-4022카운트)
+ * 오프셋/부품 편차 여유를 두고 +/-1.55V부터 클리핑으로 간주한다.
+ *
+ * !! 이 판정은 반드시 하드웨어 고정 기준점(NILM_ADC_MID)으로 할 것 !!
+ *
+ * op-amp 출력 포화는 0.025V / 3.275V 라는 절대 전압에서 일어난다. 채널의
+ * DC 오프셋이 얼마든 레일은 늘 같은 자리, 즉 ADC 코드로 8192 +/- 4022 에
+ * 고정돼 있다. 그러므로 "이 샘플이 레일에 닿았나"의 기준도 8192 여야 한다.
+ *
+ * 추적 오프셋(s_offset_*)을 기준으로 삼으면 판정 창이 통째로 밀려 폭주한다.
+ * LOW 경로는 x14.7 증폭단이라 채널 DC 오프셋 B가 수백 카운트는 우습게 나오는데
+ * (op-amp 입력 오프셋 7mV -> 출력 100mV = 250카운트), 레일까지의 여유는
+ * 4022 - 3847 = 175카운트뿐이다. 즉 B > 175 이면:
+ *   1. 작은 부하에서 추적 오프셋이 8192+B 로 정상 수렴한다
+ *   2. 전류가 커져 위쪽 레일(8192+4022)에 닿는 순간, 그 샘플의 편차는
+ *      4022-B < 3847 이라 "클리핑 아님"으로 통과한다
+ *   3. 통과한 레일 샘플이 오프셋 평균에 들어가 오프셋을 레일 쪽으로 더 민다
+ *   4. 되돌아오는 힘이 없어 수십 초 만에 오프셋이 레일에 눌러앉고,
+ *      반주기 전체가 전류 0A의 LOW 레인지로 오분류된다
+ * 결과: 전류가 아무리 커져도 HIGH 로 전환되지 않는다.
+ * (실측 재현: B=250 에서 오프셋 8442 -> 12070, LOW 오분류 50.4%)            */
 #define NILM_CLIP_LIMIT_CNT  ((int32_t)(1.55f / NILM_VREF * 8192.0f)) /* 3847 */
 
 /* ------------------------------------------------------------------------- */
@@ -91,11 +141,39 @@
 
 static uint32_t s_dma_buf[2u * NILM_HALF_WORDS];   /* 4KiB, 절반씩 교대 사용 */
 
-/* 독립적인 채널 오프셋 추적 (약 1.6초 시상수의 IIR 필터) */
+/* 독립적인 채널 오프셋 추적 (약 1.6초 시상수의 IIR 필터).
+ *
+ * 용도는 "값 변환" 하나뿐이다 - LOW/HIGH를 오갈 때 DC 불연속이 생기지
+ * 않게 하려고 채널마다 실제 0점을 따로 잡는다.
+ * 클리핑 판정에는 절대 쓰지 않는다(NILM_CLIP_LIMIT_CNT 주석 참조).        */
 static float s_offset_high = (float)NILM_ADC_MID;
 static float s_offset_low  = (float)NILM_ADC_MID;
 static float s_offset_volt = (float)NILM_ADC_MID;
 #define OFFSET_IIR_ALPHA   0.01f
+
+/* 추적 오프셋이 벗어날 수 있는 최대 범위 [카운트]. 8192 +/- 768 = +/-0.31V.
+ *
+ * MCP6001 입력 오프셋 최대 +/-4.5mV 가 U1(x3.5) -> U3(x14.7) 을 거치면
+ * 출력에서 최대 약 750카운트가 되므로, 정상 개체는 이 안에 들어온다.
+ * 이보다 크면 따라갈 대상이 아니라 하드웨어 고장이다. 클램프를 걸어 두면
+ * 어떤 경로로 되먹임이 생기더라도 값이 무한정 밀려나지 않는다.
+ * (클리핑 판정은 고정 기준으로 하므로 이 클램프와 무관하게 늘 정확하다)   */
+#define OFFSET_MAX_DEV     768.0f
+
+static float offset_iir(float prev, float avg)
+{
+  float v = prev * (1.0f - OFFSET_IIR_ALPHA) + avg * OFFSET_IIR_ALPHA;
+
+  if (v > ((float)NILM_ADC_MID + OFFSET_MAX_DEV))
+  {
+    v = (float)NILM_ADC_MID + OFFSET_MAX_DEV;
+  }
+  else if (v < ((float)NILM_ADC_MID - OFFSET_MAX_DEV))
+  {
+    v = (float)NILM_ADC_MID - OFFSET_MAX_DEV;
+  }
+  return v;
+}
 
 /* 결과 더블 버퍼: ISR이 한쪽을 채우는 동안 메인 루프가 다른 쪽을 읽는다 */
 static NILM_Block          s_block[2];
@@ -117,6 +195,14 @@ static void NILM_ProcessHalf(const uint32_t *src)
 
   uint32_t sum_high = 0u, sum_low = 0u, sum_volt = 0u;
 
+  /* 오프셋 갱신 게이트용 카운터. blk->clip_*_count 와 세는 대상이 다르다:
+   *   n_clip_high : HIGH 채널 자체의 클리핑 (blk->clip_high_count 는 "두
+   *                 경로 모두" 클리핑한 샘플만 센다)
+   *   n_clip_v_r1 : 랭크1 전압의 클리핑 (blk->clip_volt_count 는 그 샘플에서
+   *                 실제로 채택된 랭크만 센다. sum_volt 는 랭크1만 쌓으므로
+   *                 게이트도 랭크1로 봐야 구멍이 안 생긴다)                */
+  uint32_t n_clip_high = 0u, n_clip_v_r1 = 0u;
+
   for (uint32_t i = 0u; i < NILM_BLOCK_SAMPLES; i++)
   {
     uint32_t w0 = src[NILM_WORDS_PER_SAMPLE * i];        /* high | V(랭크1)  */
@@ -129,16 +215,30 @@ static void NILM_ProcessHalf(const uint32_t *src)
 
     sum_high += raw_high;
     sum_low  += raw_low;
-    sum_volt += raw_v_r1;  /* 전압은 랭크1 기준으로 누적 */
+    sum_volt += raw_v_r1;  /* 전압 오프셋은 랭크1 기준으로 누적 */
 
-    /* 클리핑 판정은 기존과 동일하게 하드웨어 고정 기준점(8192) 사용 */
+    /* --- 판정용: 하드웨어 고정 기준점(8192) ----------------------------
+     * op-amp 레일 위치는 하드웨어 상수이므로 문턱도 고정이어야 한다.
+     * 추적 오프셋을 쓰면 검출기가 자기 출력으로 자기 문턱을 만드는
+     * 닫힌 루프가 되어 폭주한다(NILM_CLIP_LIMIT_CNT 주석 참조).          */
     int32_t d_high = (int32_t)raw_high - NILM_ADC_MID;
     int32_t d_low  = (int32_t)raw_low  - NILM_ADC_MID;
-    int32_t v_r1   = (int32_t)raw_v_r1 - NILM_ADC_MID;
-    int32_t v_r2   = (int32_t)raw_v_r2 - NILM_ADC_MID;
+    int32_t d_v_r1 = (int32_t)raw_v_r1 - NILM_ADC_MID;
+    int32_t d_v_r2 = (int32_t)raw_v_r2 - NILM_ADC_MID;
     int32_t d_volt;
 
-    /* 실제 전류 변환에는 각 채널별로 추적된 정밀 오프셋(float)을 적용 */
+    bool clip_low  = (d_low  >= NILM_CLIP_LIMIT_CNT) ||
+                     (d_low  <= -NILM_CLIP_LIMIT_CNT);
+    bool clip_high = (d_high >= NILM_CLIP_LIMIT_CNT) ||
+                     (d_high <= -NILM_CLIP_LIMIT_CNT);
+
+    if (clip_high) { n_clip_high++; }
+    if ((d_v_r1 >= NILM_CLIP_LIMIT_CNT) || (d_v_r1 <= -NILM_CLIP_LIMIT_CNT))
+    {
+      n_clip_v_r1++;
+    }
+
+    /* --- 변환용: 채널별로 추적한 정밀 오프셋 --------------------------- */
     float f_high = (float)raw_high - s_offset_high;
     float f_low  = (float)raw_low  - s_offset_low;
 
@@ -150,19 +250,20 @@ static void NILM_ProcessHalf(const uint32_t *src)
      * 전압 샘플은 "실제로 채택된 전류 샘플과 같은 랭크"에서 가져온다.
      * 듀얼 동시 모드에서는 같은 랭크의 ADC1/ADC2 변환이 같은 순간에
      * 일어나므로, 이렇게 하면 어떤 레인지를 쓰든 (V,I) 쌍의 시간차가
-     * 0이 되어 V-I 위상 측정에 스큐가 생기지 않는다.                       */
-    if ((d_low < NILM_CLIP_LIMIT_CNT) && (d_low > -NILM_CLIP_LIMIT_CNT))
+     * 0이 되어 V-I 위상 측정에 스큐가 생기지 않는다.                     */
+    if (!clip_low)
     {
       /* 작은 전류: 고이득 경로 사용. */
       blk->current[i] = f_low * NILM_ADC_LSB / NILM_SENS_LOW;
       blk->range[i]   = NILM_RANGE_LOW;
-      d_volt          = v_r2;                    /* 같은 랭크(2)의 전압 사용 */
-      blk->voltage[i] = ((float)raw_v_r2 - s_offset_volt) * NILM_ADC_LSB * NILM_VOLT_SCALE;
+      d_volt          = d_v_r2;                    /* 같은 랭크(2)의 전압 사용 */
+      blk->voltage[i] = ((float)raw_v_r2 - s_offset_volt) *
+                        NILM_ADC_LSB * NILM_VOLT_SCALE;
     }
     else
     {
       blk->clip_low_count++;
-      if ((d_high < NILM_CLIP_LIMIT_CNT) && (d_high > -NILM_CLIP_LIMIT_CNT))
+      if (!clip_high)
       {
         /* 큰 전류: 저이득 경로로 폴백 */
         blk->current[i] = f_high * NILM_ADC_LSB / NILM_SENS_HIGH;
@@ -175,8 +276,9 @@ static void NILM_ProcessHalf(const uint32_t *src)
         blk->current[i] = (d_high >= 0) ? NILM_I_SAT_A : -NILM_I_SAT_A;
         blk->range[i]   = NILM_RANGE_OVER;
       }
-      d_volt = v_r1;                             /* 같은 랭크(1)의 전압 사용 */
-      blk->voltage[i] = ((float)raw_v_r1 - s_offset_volt) * NILM_ADC_LSB * NILM_VOLT_SCALE;
+      d_volt          = d_v_r1;                    /* 같은 랭크(1)의 전압 사용 */
+      blk->voltage[i] = ((float)raw_v_r1 - s_offset_volt) *
+                        NILM_ADC_LSB * NILM_VOLT_SCALE;
     }
 
     /* --- 전압 채널: 클리핑 카운트 -------------------------------- */
@@ -186,14 +288,45 @@ static void NILM_ProcessHalf(const uint32_t *src)
     }
   }
 
-  /* --- 블록 주기 평균을 이용한 DC 오프셋 IIR 필터 갱신 --- */
-  float avg_high = (float)sum_high / (float)NILM_BLOCK_SAMPLES;
-  float avg_low  = (float)sum_low  / (float)NILM_BLOCK_SAMPLES;
-  float avg_volt = (float)sum_volt / (float)NILM_BLOCK_SAMPLES;
-
-  s_offset_high = s_offset_high * (1.0f - OFFSET_IIR_ALPHA) + avg_high * OFFSET_IIR_ALPHA;
-  s_offset_low  = s_offset_low  * (1.0f - OFFSET_IIR_ALPHA) + avg_low  * OFFSET_IIR_ALPHA;
-  s_offset_volt = s_offset_volt * (1.0f - OFFSET_IIR_ALPHA) + avg_volt * OFFSET_IIR_ALPHA;
+  /* --- DC 오프셋 IIR 갱신: "클리핑이 하나도 없던 블록"에서만 -------------
+   *
+   * 클리핑된 블록의 평균은 참 중심이 아니다. op-amp 레일은 절대 코드
+   * 8192 +/- 4022 에 고정인데 신호는 8192+B 를 중심으로 흔들리므로, 큰
+   * 신호는 위쪽 레일에 더 일찍 눌린다. 그 파형의 평균은 8192+B 가 아니라
+   * 8192 쪽으로 당겨진 값이다. 그걸 되먹이면 오프셋이 참값에서 밀려나고,
+   * LOW 값 전체에 DC 오차가 생겨 레인지 전환점에 계단이 남는다(= 짝수 고조파).
+   *
+   * 실측 A/B (같은 핫플레이트 477W, 혼재율 49%, 같은 날):
+   *          켜진 뒤     항상 갱신    이 코드(동결)
+   *          0.25초        0.63%        0.64%      <- 둘 다 오프셋이 정확
+   *          1초           2.23%        0.71%
+   *          4초           4.67%        0.78%
+   *          10초          5.56%        0.78%      <- 항상 갱신은 밀려난다
+   * 상승 시상수가 1.67초로 OFFSET_IIR_ALPHA(0.01 x 60블록/s) 와 정확히
+   * 같았다 - 오프셋 필터가 범인이라는 직접 증거다.
+   *
+   * 동결이 길어져도 안전하다: 이 값은 시상수 1.6초짜리 DC 드리프트 추적일
+   * 뿐이고, 열 드리프트는 약 0.38카운트/degC (20degC 변해도 7.6카운트,
+   * 전류로 4.4mA) 라 부하가 몇 시간 걸려 있어도 무시할 수 있다.
+   *
+   * 주의: 이 동결은 폭주 방지용이 아니다. 폭주는 판정 기준을 고정 8192 로
+   * 두는 것(NILM_CLIP_LIMIT_CNT 주석)만으로 이미 완전히 막힌다. 이건
+   * 순수하게 "클리핑 중 오프셋을 오염시키지 않기" 위한 것이다.            */
+  if (n_clip_high == 0u)
+  {
+    s_offset_high = offset_iir(s_offset_high,
+                               (float)sum_high / (float)NILM_BLOCK_SAMPLES);
+  }
+  if (blk->clip_low_count == 0u)
+  {
+    s_offset_low = offset_iir(s_offset_low,
+                              (float)sum_low / (float)NILM_BLOCK_SAMPLES);
+  }
+  if (n_clip_v_r1 == 0u)
+  {
+    s_offset_volt = offset_iir(s_offset_volt,
+                               (float)sum_volt / (float)NILM_BLOCK_SAMPLES);
+  }
 
   blk->seq = s_seq++;
 
@@ -263,6 +396,13 @@ const NILM_Block *NILM_GetBlock(void)
 uint32_t NILM_GetOverrunCount(void)
 {
   return s_dropped;
+}
+
+int16_t NILM_GetOffsetLowQ4(void)
+{
+  /* OFFSET_MAX_DEV(768) 로 클램프돼 있으므로 x16 해도 +/-12288 - int16 안. */
+  float d = (s_offset_low - (float)NILM_ADC_MID) * 16.0f;
+  return (int16_t)((d >= 0.0f) ? (d + 0.5f) : (d - 0.5f));
 }
 
 /* ------------------------------------------------------------------------- */
