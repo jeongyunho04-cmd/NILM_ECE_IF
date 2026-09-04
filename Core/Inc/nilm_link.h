@@ -37,21 +37,27 @@
   *         모드를 빠져나와 접속 절차를 처음부터 다시 밟는다. 그동안에도
   *         측정/DSP는 멈추지 않는다(전송만 건너뛴다).
   *
-  *  프레임 형식 v4 (전부 리틀엔디언):
+  *  프레임 형식 v5 (전부 리틀엔디언):
   *
-  *    [A5 5A] [ver=04] [len=3206]   공통부 86B   주기별 104B x 30 = 3120B  [CRC16]
+  *    [A5 5A] [ver=05] [len=3236]   공통부 116B  주기별 104B x 30 = 3120B  [CRC16]
   *    └─ 헤더 5B ─────────────────┘              └─ cycles[0] .. cycles[29] ┘  2B
   *
   *    [0]    0xA5              매직 1
   *    [1]    0x5A              매직 2
-  *    [2]    ver               프로토콜 버전 (4)
-  *    [3..4] len               페이로드 길이 (u16 LE) = 3206
+  *    [2]    ver               프로토콜 버전 (5)
+  *    [3..4] len               페이로드 길이 (u16 LE) = 3236
   *    [5..8] seq               페이로드 첫 필드. ACK가 이 값을 되돌려 준다
   *    [5..]  payload           NILM_WireSlow x1 + NILM_WireCycle x30
   *    [끝2B] CRC16-CCITT       다항식 0x1021, init 0xFFFF,
   *                             ver 바이트부터 페이로드 끝까지 계산, LE로 저장
   *
-  *  ACK 형식 v4 (수신기 -> 보드, 5바이트):
+  *  v4 -> v5 변경: 공통부에 전압 고조파 위상 vh_cdeg[15] 30바이트가 붙어
+  *  86B -> 116B 가 됐다(프레임 3213 -> 3243). 주기별 구조와 ACK, CRC 규칙은
+  *  그대로다. 전류 고조파에는 위상이 있는데 전압에는 없어서, 기기의 전압
+  *  왜곡 응답(선로 임피던스 등)을 모델링할 수 없었던 것을 메운 것이다.
+  *  v4 수신기와는 호환되지 않으므로 양쪽을 같이 올릴 것.
+  *
+  *  ACK 형식 (v4부터 동일. 수신기 -> 보드, 5바이트):
   *
   *    [06] [seq u32 LE]        그 seq 프레임을 받았다는 뜻
   *
@@ -65,7 +71,7 @@
   *    seq를 실으면 중복에도 안전하게 ACK할 수 있고, 잃어버린 ACK는 다음
   *    재전송에서 곧바로 복구된다.
   *
-  *  총 3213바이트/프레임 x 2Hz = 6.4kB/s.
+  *  총 3243바이트/프레임 x 2Hz = 6.5kB/s.
   *  460800bps로 올리면 전송에 70ms가 걸려 0.5초 주기의 14%만 쓴다.
   ******************************************************************************
   */
@@ -82,7 +88,7 @@ extern "C" {
 
 /* 프로토콜 버전. 페이로드 배치를 바꿀 때마다 올리고, 수신 스크립트
  * (NILM_AI/nilm_receiver.py 의 PROTO_VER)도 같이 바꿀 것.                   */
-#define NILM_LINK_PROTO_VER      4u
+#define NILM_LINK_PROTO_VER      5u
 
 /* 1이면 STM32가 AT 명령으로 ESP-01S를 직접 설정(핫스팟 접속 + TCP 연결 +
  * 투명 모드)하고, 끊기면 자동 재접속한다. ESP에 투명 브리지 펌웨어
@@ -122,7 +128,7 @@ extern "C" {
  * 생존 신호로만 쓴다.                                                      */
 
 /* 큐 깊이. 0.5초에 1프레임이므로 40개면 20초 멈춤까지 버틴다.
- * 메모리는 40 x 3213B = 126kB (H533 SRAM 272kB 중 약 115kB가 남는다).
+ * 메모리는 40 x 3243B = 127kB (H533 SRAM 272kB 중 약 114kB가 남는다).
  *
  * 24개(12초)에서 올렸다. 실측에서 링크가 20초 넘게 죽는 일이 반복됐고,
  * 그때마다 "무음 시간 - 큐 용량" 만큼이 정확히 사라졌다(23초 무음에서
@@ -223,7 +229,7 @@ extern "C" {
 /* 보레이트를 올려도 UART(46kB/s)가 ESP의 WiFi 실효 처리량보다 빠를 수 있어,
  * 프레임을 한 번에 쏟아부으면 ESP 버퍼가 넘쳐 바이트가 사라진다. 그래서
  * 청크로 잘라 보내고 사이에 짧은 틈을 준다.
- * 3213B = 128x25 + 13 -> 청크 26개, 전송 70ms + 간격 150ms = 약 220ms (0.5초 주기의 44%) */
+ * 3243B = 128x25 + 43 -> 청크 26개, 전송 70ms + 간격 150ms = 약 220ms (0.5초 주기의 44%) */
 #define NILM_LINK_TX_CHUNK       128u     /* ESP 하드웨어 128B FIFO와 1:1 일치 (오버플로우 방지) */
 
 /* 청크 사이 간격 [ms]. ESP가 받은 것을 WiFi로 밀어낼 틈이다. */
@@ -245,19 +251,29 @@ extern "C" {
  * (NILM_WireCycle x 30) 담는다. 위상은 0.01도 단위 int16으로 압축해 대역폭을
  * 아낀다(±180도 -> ±18000, int16 범위 안).                                 */
 
-/* 공통부 - 0.5초에 1개, 86바이트.
+/* 공통부 - 0.5초에 1개, 116바이트.
  *   off  size  field
  *     0    4   seq                결과 순번 (프레임 유실 감지용)
  *     4    4   freq_hz            PLL이 측정한 계통 주파수 [Hz]
- *     8    4   vrms               전압 실효값 [V]
+ *     8    4   vrms               전압 실효값 [V] (30주기 창)
  *    12    4   thd_v              전압 THD (비율, %가 아님)
  *    16   60   vh_rms[15]         1~15차 전압 고조파 rms [V]
- *    76    2   over_range_count   0.5초 동안 측정범위를 넘은 샘플 총수
- *    78    2   clip_volt_count    전압 클리핑 샘플 수
- *    80    1   range              창의 지배 레인지 (0=LOW, 1=HIGH)
- *    81    1   flags              bit0=PLL 잠금, bit1=위상교정 적용됨
- *    82    4   over_cycle_map     30비트 비트맵. 비트 i=1이면 i번째 주기에
- *                                 ADC_high까지 클리핑(측정범위 초과) 발생   */
+ *    76   30   vh_cdeg[15]        1~15차 전압 고조파 위상 [0.01도]
+ *                                 기준은 전류(ih_cdeg)와 같은 관례로
+ *                                 arg(V_h) - h x arg(V_1) 이라서
+ *                                 vh_cdeg[0](=1차)은 정의상 항상 0이다
+ *   106    2   over_range_count   0.5초 동안 측정범위를 넘은 샘플 총수
+ *   108    2   clip_volt_count    전압 클리핑 샘플 수
+ *   110    1   range              창의 지배 레인지 (0=LOW, 1=HIGH)
+ *   111    1   flags              bit0=PLL 잠금, bit1=위상교정 적용됨
+ *   112    4   over_cycle_map     30비트 비트맵. 비트 i=1이면 i번째 주기에
+ *                                 ADC_high까지 클리핑(측정범위 초과) 발생
+ *
+ * vh_rms / vh_cdeg / thd_v 는 발행 창 30주기 전체가 아니라 그 "마지막"
+ * NILM_DSP_VWIN_BLOCKS(6주기 = 100ms)만으로 계산된다. 발행 주기는 2Hz
+ * 그대로다. 대전력 기기 on/off 계단이 500ms 평균에 뭉개지지 않게 하려는
+ * 것이고, 자세한 사정은 nilm_dsp.h 의 그 매크로 주석에 있다.
+ * 반면 vrms 와 전력량(P/Q1/pf/phase_deg)은 전류와 같은 30주기 창이다.      */
 typedef struct __attribute__((packed))
 {
   uint32_t seq;
@@ -265,6 +281,7 @@ typedef struct __attribute__((packed))
   float    vrms;
   float    thd_v;
   float    vh_rms[NILM_HARMONICS];
+  int16_t  vh_cdeg[NILM_HARMONICS];
   uint16_t over_range_count;
   uint16_t clip_volt_count;
   uint8_t  range;
@@ -279,12 +296,26 @@ typedef struct __attribute__((packed))
  *     4    4   p_w                그 주기의 유효전력 [W]
  *     8    2   phase_cdeg         그 주기의 기본파 V-I 위상차 [0.01도]
  *                                 (순저항 부하 교정 후 0 기준)
- *    10    1   range              그 주기에 쓰인 전류 경로 (0=LOW, 1=HIGH)
+ *    10    1   range              그 주기의 레인지 라벨 (0=LOW, 1=HIGH).
+ *                                 히스테리시스 래치다: irms가 2.9A 이상이면
+ *                                 HIGH, 1.5A 이하여야 LOW로 돌아온다.
+ *                                 "이 주기 샘플이 전부 그 경로에서 왔다"는
+ *                                 뜻이 아니다 - 신호경로는 샘플마다 따로
+ *                                 정해지고, 큰 전류 주기라도 영교차 부근은
+ *                                 LOW(고분해능)로 잡힌다. 이 라벨이 실제로
+ *                                 결정하는 것은 그 주기에 적용된 위상 교정값
+ *                                 (LOW 0.44도 / HIGH 2.62도)이다.
+ *                                 자세한 것은 nilm_dsp.h 의 NILM_RANGE_UP_A
  *    11    1   over_count         그 주기 256샘플 중 범위초과된 개수
  *    12   60   ih_rms[15]         1~15차 전류 고조파 rms [A]
  *    72   30   ih_cdeg[15]        1~15차 전류 고조파 위상 [0.01도]
  *                                 (기준은 전압 기본파)
- *   102    2   reserved           0. 104바이트/4바이트 정렬 유지용
+ *   102    2   off_low_q4         ADC_low 추적 DC 오프셋의 8192 기준 편차를
+ *                                 1/16 카운트 단위로 담은 int16 (진단용).
+ *                                 예전에는 정렬용 reserved=0 이던 자리다.
+ *                                 크기/배치가 그대로라 프레임도 CRC도
+ *                                 프로토콜 버전도 바뀌지 않는다 - 이 값을
+ *                                 모르는 수신기는 예전처럼 무시하면 된다.
  *
  * 필드를 이 순서로 둔 이유: 모든 float이 4바이트 경계에 떨어져 있어 packed
  * 구조체인데도 바이트 단위 접근이 생기지 않는다(주기별 30개 x 2Hz라서
@@ -298,12 +329,12 @@ typedef struct __attribute__((packed))
   uint8_t  over_count;
   float    ih_rms[NILM_HARMONICS];
   int16_t  ih_cdeg[NILM_HARMONICS];
-  uint16_t reserved;
+  int16_t  off_low_q4;     /* 진단용. 크기는 예전 reserved 와 같은 2바이트 */
 } NILM_WireCycle;
 
 /* 위 표가 실제 컴파일 결과와 어긋나면 여기서 빌드가 멈춘다.
  * (틀어진 채로 나가면 수신측에서 조용히 쓰레기 값이 되므로)                 */
-_Static_assert(sizeof(NILM_WireSlow)  ==  86, "NILM_WireSlow must be 86 bytes");
+_Static_assert(sizeof(NILM_WireSlow)  == 116, "NILM_WireSlow must be 116 bytes");
 _Static_assert(sizeof(NILM_WireCycle) == 104, "NILM_WireCycle must be 104 bytes");
 
 /* 페이로드 / 프레임 전체 크기 (수신측과 맞춰야 하는 상수) */

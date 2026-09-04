@@ -874,7 +874,8 @@ static void build_frame(const NILM_Result *r, uint8_t *dst)
   s.thd_v   = r->thd_v;
   for (uint32_t h = 0u; h < NILM_HARMONICS; h++)
   {
-    s.vh_rms[h] = r->vh_rms[h + 1u];            /* DSP는 1..15로 색인 */
+    s.vh_rms[h]  = r->vh_rms[h + 1u];           /* DSP는 1..15로 색인 */
+    s.vh_cdeg[h] = deg_to_cdeg(r->vh_deg[h + 1u]);
   }
   s.over_range_count = r->over_range_count;
   s.clip_volt_count  = r->clip_volt_count;
@@ -901,7 +902,10 @@ static void build_frame(const NILM_Result *r, uint8_t *dst)
       w.ih_rms[h]  = src->ih_rms[h + 1u];
       w.ih_cdeg[h] = deg_to_cdeg(src->ih_deg[h + 1u]);
     }
-    w.reserved = 0u;
+    /* 예비 2바이트를 진단에 쓴다. 주기별 값이 아니라 "지금" 값이라 한 프레임
+     * 안 30개가 모두 같다 - 시상수 1.6초짜리 오프셋을 보는 데는 프레임 주기
+     * (0.5초) 해상도로 충분하다.                                           */
+    w.off_low_q4 = NILM_GetOffsetLowQ4();
 
     memcpy(c, &w, sizeof(w));
     c += sizeof(w);

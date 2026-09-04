@@ -94,12 +94,28 @@ static cplx_t   s_cal_acc;                  /* I1 x conj(V1) 복소 누적      
 static uint32_t s_cal_cnt, s_cal_tries;
 static NILM_Range s_cal_range;              /* 지금 누적 중인 레인지         */
 
-/* --- 평균(0.2초 창) 누적기: 메인 루프에서만 접근, ISR 접근 없음 --- */
+/* --- 평균(0.5초 창) 누적기: 메인 루프에서만 접근, ISR 접근 없음 --- */
 static cplx_t   s_vh_acc[N_HARM + 1u];      /* 전압 스펙트럼 복소 누적       */
 static cplx_t   s_ih_acc[N_HARM + 1u];      /* 전류 스펙트럼 복소 누적       */
 static float    s_acc_v2, s_acc_i2;         /* 시간영역 제곱합 (rms용)       */
 static uint32_t s_acc_blocks;               /* 누적된 블록 수                */
-static uint32_t s_range_cnt[3];             /* 레인지별 샘플 수 (지배 판정)  */
+static uint32_t s_range_cnt[2];             /* 창 안의 LOW/HIGH 주기 수      */
+
+/* --- 짧은 창 전압 누적기 (창의 마지막 NILM_DSP_VWIN_BLOCKS 주기) ---------
+ * 보고용 전압 고조파(vh_rms / vh_deg / thd_v) 전용이다. 전력량과 위상차는
+ * 위의 30주기 누적기(s_vh_acc)를 그대로 쓴다 - 이유는 nilm_dsp.h 의
+ * NILM_DSP_VWIN_BLOCKS 주석 참조.                                          */
+static cplx_t   s_vhs_acc[N_HARM + 1u];
+static uint32_t s_vhs_blocks;
+
+_Static_assert(NILM_DSP_VWIN_BLOCKS >= 1u &&
+               NILM_DSP_VWIN_BLOCKS <= NILM_DSP_AVG_BLOCKS,
+               "NILM_DSP_VWIN_BLOCKS must be within 1..NILM_DSP_AVG_BLOCKS");
+
+/* 주기별 레인지 라벨의 래치 상태 (히스테리시스). nilm_dsp.h 의
+ * NILM_RANGE_UP_A / NILM_RANGE_DOWN_A 주석에 배경이 있다.
+ * 샘플별 신호경로 선택(nilm_acq.c)과는 무관하다 - 그쪽은 손대지 않는다.    */
+static NILM_Range s_range_state = NILM_RANGE_LOW;
 static uint32_t s_acc_over, s_acc_vclip;    /* 클리핑 카운트 합              */
 static uint32_t s_over_map_work;            /* 범위초과 발생 주기 비트맵     */
 
@@ -288,13 +304,15 @@ static void cal_update(const NILM_Block *blk, const cplx_t *v1, const cplx_t *i1
 static void publish_result(void)
 {
   NILM_Result *r = &s_result;
-  float inv_n = 1.0f / (float)s_acc_blocks;   /* 복소 평균용 1/블록수 */
+  float inv_n = 1.0f / (float)s_acc_blocks;   /* 30주기 복소 평균용     */
+  /* 전압 고조파 보고용 짧은 창(창의 마지막 VWIN 주기)의 복소 평균 계수 */
+  float inv_vs = 1.0f / (float)((s_vhs_blocks > 0u) ? s_vhs_blocks : 1u);
 
-  /* 창에서 지배적이었던 전류 레인지 결정 (OVER는 HIGH 쪽에 합산).
-   * 위상 교정값은 레인지별로 다르므로 지배 레인지의 것을 적용한다.
-   * (레인지가 섞인 창에서는 소수쪽 샘플에 약간의 오차가 남는다 - 한계)     */
-  NILM_Range dom = (s_range_cnt[NILM_RANGE_HIGH] + s_range_cnt[NILM_RANGE_OVER]
-                    > s_range_cnt[NILM_RANGE_LOW])
+  /* 창에서 지배적이었던 전류 레인지 = 30주기의 래치 라벨 다수결.
+   * 주기별 range 와 같은 판정을 쓰므로 win_range 와 range 가 서로 어긋나지
+   * 않는다. 실제 위상 교정은 이미 주기 단위로 적용돼 있고, 여기서는
+   * phase_cal_applied 표시에만 쓴다.                                       */
+  NILM_Range dom = (s_range_cnt[NILM_RANGE_HIGH] > s_range_cnt[NILM_RANGE_LOW])
                    ? NILM_RANGE_HIGH : NILM_RANGE_LOW;
   const phase_cal_t *cal = &s_cal[dom];
 
@@ -308,39 +326,52 @@ static void publish_result(void)
 
   float p_total = 0.0f, sum_v2 = 0.0f, sum_i2 = 0.0f;
 
-  r->vh_rms[0] = r->ih_rms[0] = r->ih_deg[0] = 0.0f;
+  r->vh_rms[0] = r->vh_deg[0] = r->ih_rms[0] = r->ih_deg[0] = 0.0f;
 
-  cplx_t v1 = {0}, i1 = {0};       /* 창 평균 기본파 (아래서 채움) */
-  float ang_v1 = 0.0f;
+  cplx_t v1 = {0}, i1 = {0};       /* 30주기 창의 평균 기본파 (아래서 채움) */
+  float ang_v1  = 0.0f;            /* 그 전압 기본파의 위상 - 전류 위상 기준 */
+  float ang_vs1 = 0.0f;            /* 짧은 창 전압 기본파 위상 - vh_deg 기준 */
 
   for (uint32_t h = 1u; h <= N_HARM; h++)
   {
     /* 복소 평균 (RC 보상과 위상 교정은 ProcessBlock에서 블록 단위로
      * 이미 적용된 상태로 누적되어 있다)                                    */
-    cplx_t vh = { s_vh_acc[h].re * inv_n, s_vh_acc[h].im * inv_n };
-    cplx_t ih = { s_ih_acc[h].re * inv_n, s_ih_acc[h].im * inv_n };
+    cplx_t vh = { s_vh_acc[h].re  * inv_n,  s_vh_acc[h].im  * inv_n  };
+    cplx_t ih = { s_ih_acc[h].re  * inv_n,  s_ih_acc[h].im  * inv_n  };
+    /* 보고용 전압 스펙트럼은 짧은 창에서 따로 뽑는다 (기기 on/off 계단이
+     * 30주기 평균에 뭉개지지 않게. NILM_DSP_VWIN_BLOCKS 주석 참조)         */
+    cplx_t vs = { s_vhs_acc[h].re * inv_vs, s_vhs_acc[h].im * inv_vs };
 
     if (h == 1u)
     {
       v1 = vh;
       i1 = ih;
-      ang_v1 = atan2f(vh.im, vh.re);
+      ang_v1  = atan2f(vh.im, vh.re);
+      ang_vs1 = atan2f(vs.im, vs.re);
     }
 
     /* |X|^2 -> rms = |X|/sqrt(2)  (X는 피크 스케일) */
-    float vmag2 = vh.re * vh.re + vh.im * vh.im;
+    float vmag2 = vs.re * vs.re + vs.im * vs.im;   /* 보고용 = 짧은 창 */
     float imag2 = ih.re * ih.re + ih.im * ih.im;
     r->vh_rms[h] = sqrtf(vmag2) * 0.70711f;
     r->ih_rms[h] = sqrtf(imag2) * 0.70711f;
     sum_v2 += vmag2;
     sum_i2 += imag2;
 
+    /* h차 전압 위상: 전류와 똑같은 관례로 arg(V_h) - h x arg(V_1).
+     * 단 기준이 되는 V_1 은 반드시 같은 창(짧은 창)의 것이어야 한다 -
+     * 다른 창의 기본파를 기준으로 쓰면 두 창의 시점 차이가 위상에 그대로
+     * 실린다. 정의상 h=1 에서는 0 이 나온다.                              */
+    r->vh_deg[h] = wrap_pi(atan2f(vs.im, vs.re) - (float)h * ang_vs1)
+                   * 180.0f / PI_F;
+
     /* h차 전류 위상: 기준을 h x (전압 기본파 위상)으로 잡으면 창 시작
      * 위치가 소거되어 부하 고유의 값(NILM 시그니처)이 된다                 */
     r->ih_deg[h] = wrap_pi(atan2f(ih.im, ih.re) - (float)h * ang_v1)
                    * 180.0f / PI_F;
 
-    /* 유효전력 기여분: P_h = Re{Vh x conj(Ih)}/2 (피크 스케일이라 /2) */
+    /* 유효전력 기여분: P_h = Re{Vh x conj(Ih)}/2 (피크 스케일이라 /2).
+     * V와 I가 같은 30주기 창이어야 하므로 여기서는 vs 가 아니라 vh 다.     */
     p_total += 0.5f * (vh.re * ih.re + vh.im * ih.im);
   }
 
@@ -368,7 +399,9 @@ static void publish_result(void)
   r->phase_deg = wrap_pi(ang_v1 - atan2f(i1.im, i1.re)) * 180.0f / PI_F;
 
   /* THD = (기본파 제외 고조파 rms 합) / 기본파 rms.
-   * 부동소수점 반올림으로 차가 살짝 음수가 될 수 있어 가드를 둔다          */
+   * 부동소수점 반올림으로 차가 살짝 음수가 될 수 있어 가드를 둔다.
+   * thd_v 는 vh_rms 와 같은 짧은 창에서 나온다(비율이라 창이 달라도
+   * 자기 자신끼리는 일관적이다). thd_i 는 30주기 창 그대로.               */
   float v1r = r->vh_rms[1], i1r = r->ih_rms[1];
   float vd2 = sum_v2 * 0.5f - v1r * v1r;      /* 고조파만의 rms^2 */
   float id2 = sum_i2 * 0.5f - i1r * i1r;
@@ -408,30 +441,47 @@ void NILM_DSP_ProcessBlock(const NILM_Block *blk)
    *    (교정이 아직 적용되지 않은 원시 위상을 써야 하므로 4)보다 먼저)      */
   cal_update(blk, &vh[1], &ih[1]);
 
-  /* 4) 시간영역 제곱합 + 이 블록의 레인지 분포 집계 */
+  /* 4) 시간영역 제곱합 (블록 평균 = DC 오프셋 오차를 뺀 뒤) */
   float mv = 0.0f, mi = 0.0f;
   for (uint32_t n = 0u; n < N_PTS; n++) { mv += blk->voltage[n]; mi += blk->current[n]; }
   mv /= (float)N_PTS;
   mi /= (float)N_PTS;
   float v2 = 0.0f, i2 = 0.0f;
-  uint32_t cnt[3] = {0u, 0u, 0u};        /* 이 블록만의 LOW/HIGH/OVER 개수 */
   for (uint32_t n = 0u; n < N_PTS; n++)
   {
-    float dv = blk->voltage[n] - mv;     /* 블록 평균(DC 오프셋 오차) 제거 */
+    float dv = blk->voltage[n] - mv;
     float di = blk->current[n] - mi;
     v2 += dv * dv;
     i2 += di * di;
-    cnt[blk->range[n] <= NILM_RANGE_OVER ? blk->range[n] : NILM_RANGE_OVER]++;
   }
-  s_range_cnt[0] += cnt[0];
-  s_range_cnt[1] += cnt[1];
-  s_range_cnt[2] += cnt[2];
 
-  /* 5) 이 블록의 지배 레인지에 해당하는 위상 교정을 전류 스펙트럼에 적용.
-   *    블록(1주기) 단위로 적용하므로 창 안에서 레인지가 바뀌어도 각 주기는
-   *    자기 레인지의 교정값으로 보정된다                                    */
-  NILM_Range dom_blk = (cnt[NILM_RANGE_HIGH] + cnt[NILM_RANGE_OVER] > cnt[NILM_RANGE_LOW])
-                       ? NILM_RANGE_HIGH : NILM_RANGE_LOW;
+  /* 이 주기의 전류 실효값. 레인지 판정과 주기별 레코드가 같은 값을 봐야
+   * 하므로 여기서 한 번만 구한다.
+   * (RC 기본파 감쇠를 되돌리는 이유는 publish_result 의 vrms 주석 참조)   */
+  float irms_blk = sqrtf(i2 / (float)N_PTS) * s_rc_gain[1];
+
+  /* 5) 레인지 라벨을 히스테리시스로 갱신하고, 그 레인지의 위상 교정을 이
+   *    주기의 전류 스펙트럼에 적용한다.
+   *
+   *    ** 이 판정이 바꾸는 것은 라벨과 위상 교정 선택뿐이다 **
+   *    샘플별로 어느 ADC를 쓸지는 nilm_acq.c 가 이미 정해서 blk 에 담아
+   *    보냈고 여기서는 건드리지 않는다. 그래서 문턱을 어떻게 두든 클리핑이
+   *    늘어날 수 없다 - 큰 전류 샘플은 언제나 ADC_high 로 잡힌다.
+   *    (자세한 배경은 nilm_dsp.h 의 NILM_RANGE_UP_A 주석)
+   *
+   *    범위초과 샘플(두 경로 모두 포화)이 하나라도 있으면 문턱과 무관하게
+   *    HIGH 로 본다. HIGH 경로마저 넘긴 주기에 LOW 교정을 적용할 이유가 없고,
+   *    그런 주기는 irms 가 포화값으로 뭉개져 문턱 판정 자체를 믿을 수 없다. */
+  if ((irms_blk >= NILM_RANGE_UP_A) || (blk->clip_high_count > 0u))
+  {
+    s_range_state = NILM_RANGE_HIGH;
+  }
+  else if (irms_blk <= NILM_RANGE_DOWN_A)
+  {
+    s_range_state = NILM_RANGE_LOW;
+  }
+  NILM_Range dom_blk = s_range_state;      /* 불감대 안이면 직전 값 유지 */
+  s_range_cnt[dom_blk]++;
   const phase_cal_t *cal = &s_cal[dom_blk];
   if (cal->valid)
   {
@@ -465,8 +515,7 @@ void NILM_DSP_ProcessBlock(const NILM_Block *blk)
       /* 이 주기의 유효전력: P = sum Re{Vh x conj(Ih)}/2 */
       p_blk += 0.5f * (vh[h].re * ih[h].re + vh[h].im * ih[h].im);
     }
-    /* 창 실효값과 같은 이유로 RC 기본파 감쇠를 되돌린다 (publish_result 참고) */
-    cyc->irms       = sqrtf(i2 / (float)N_PTS) * s_rc_gain[1];
+    cyc->irms       = irms_blk;          /* 5)의 레인지 판정과 같은 값 */
     cyc->p_w        = p_blk;
     cyc->phase_deg  = wrap_pi(ang_v1 - atan2f(ih[1].im, ih[1].re)) * 180.0f / PI_F;
     cyc->range      = (uint8_t)dom_blk;
@@ -487,6 +536,19 @@ void NILM_DSP_ProcessBlock(const NILM_Block *blk)
     s_vh_acc[h].re += vh[h].re;  s_vh_acc[h].im += vh[h].im;
     s_ih_acc[h].re += ih[h].re;  s_ih_acc[h].im += ih[h].im;
   }
+
+  /* 7b) 보고용 전압 고조파는 창의 "마지막" VWIN 주기만 따로 누적한다.
+   *     s_acc_blocks 는 아직 증가 전이므로 이 블록의 0-기준 인덱스와 같다:
+   *     30주기 창에 VWIN=6 이면 인덱스 24..29 의 6개가 들어온다.           */
+  if (s_acc_blocks >= (NILM_DSP_AVG_BLOCKS - NILM_DSP_VWIN_BLOCKS))
+  {
+    for (uint32_t h = 1u; h <= N_HARM; h++)
+    {
+      s_vhs_acc[h].re += vh[h].re;  s_vhs_acc[h].im += vh[h].im;
+    }
+    s_vhs_blocks++;
+  }
+
   s_acc_v2    += v2;
   s_acc_i2    += i2;
   s_acc_over  += blk->clip_high_count;
@@ -499,14 +561,16 @@ void NILM_DSP_ProcessBlock(const NILM_Block *blk)
 
     for (uint32_t h = 0u; h <= N_HARM; h++)
     {
-      s_vh_acc[h].re = s_vh_acc[h].im = 0.0f;
-      s_ih_acc[h].re = s_ih_acc[h].im = 0.0f;
+      s_vh_acc[h].re  = s_vh_acc[h].im  = 0.0f;
+      s_ih_acc[h].re  = s_ih_acc[h].im  = 0.0f;
+      s_vhs_acc[h].re = s_vhs_acc[h].im = 0.0f;
     }
     s_acc_v2 = s_acc_i2 = 0.0f;
     s_acc_blocks = 0u;
+    s_vhs_blocks = 0u;
     s_acc_over = s_acc_vclip = 0u;
     s_over_map_work = 0u;
-    s_range_cnt[0] = s_range_cnt[1] = s_range_cnt[2] = 0u;
+    s_range_cnt[0] = s_range_cnt[1] = 0u;
   }
 }
 
