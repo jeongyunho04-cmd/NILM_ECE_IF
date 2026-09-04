@@ -34,7 +34,7 @@ Core/Src/nilm_acq.o: ../Core/Src/nilm_acq.c ../Core/Inc/nilm_acq.h \
  ../Drivers/BSP/STM32H5xx_Nucleo/stm32h5xx_nucleo.h \
  ../Core/Inc/stm32h5xx_nucleo_conf.h \
  ../Drivers/BSP/STM32H5xx_Nucleo/stm32h5xx_nucleo_errno.h \
- ../Core/Inc/adc.h ../Core/Inc/tim.h
+ ../Core/Inc/adc.h ../Core/Inc/tim.h ../Core/Inc/nilm_raw.h
 ../Core/Inc/nilm_acq.h:
 ../Core/Inc/main.h:
 ../Drivers/STM32H5xx_HAL_Driver/Inc/stm32h5xx_hal.h:
@@ -74,3 +74,4 @@ Core/Src/nilm_acq.o: ../Core/Src/nilm_acq.c ../Core/Inc/nilm_acq.h \
 ../Drivers/BSP/STM32H5xx_Nucleo/stm32h5xx_nucleo_errno.h:
 ../Core/Inc/adc.h:
 ../Core/Inc/tim.h:
+../Core/Inc/nilm_raw.h:

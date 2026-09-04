@@ -13,6 +13,7 @@ C_SRCS += \
 ../Core/Src/nilm_acq.c \
 ../Core/Src/nilm_dsp.c \
 ../Core/Src/nilm_link.c \
+../Core/Src/nilm_raw.c \
 ../Core/Src/stm32h5xx_hal_msp.c \
 ../Core/Src/stm32h5xx_it.c \
 ../Core/Src/syscalls.c \
@@ -30,6 +31,7 @@ OBJS += \
 ./Core/Src/nilm_acq.o \
 ./Core/Src/nilm_dsp.o \
 ./Core/Src/nilm_link.o \
+./Core/Src/nilm_raw.o \
 ./Core/Src/stm32h5xx_hal_msp.o \
 ./Core/Src/stm32h5xx_it.o \
 ./Core/Src/syscalls.o \
@@ -47,6 +49,7 @@ C_DEPS += \
 ./Core/Src/nilm_acq.d \
 ./Core/Src/nilm_dsp.d \
 ./Core/Src/nilm_link.d \
+./Core/Src/nilm_raw.d \
 ./Core/Src/stm32h5xx_hal_msp.d \
 ./Core/Src/stm32h5xx_it.d \
 ./Core/Src/syscalls.d \
@@ -63,7 +66,7 @@ Core/Src/%.o Core/Src/%.su Core/Src/%.cyclo: ../Core/Src/%.c Core/Src/subdir.mk
 clean: clean-Core-2f-Src
 
 clean-Core-2f-Src:
-	-$(RM) ./Core/Src/adc.cyclo ./Core/Src/adc.d ./Core/Src/adc.o ./Core/Src/adc.su ./Core/Src/gpdma.cyclo ./Core/Src/gpdma.d ./Core/Src/gpdma.o ./Core/Src/gpdma.su ./Core/Src/gpio.cyclo ./Core/Src/gpio.d ./Core/Src/gpio.o ./Core/Src/gpio.su ./Core/Src/icache.cyclo ./Core/Src/icache.d ./Core/Src/icache.o ./Core/Src/icache.su ./Core/Src/main.cyclo ./Core/Src/main.d ./Core/Src/main.o ./Core/Src/main.su ./Core/Src/nilm_acq.cyclo ./Core/Src/nilm_acq.d ./Core/Src/nilm_acq.o ./Core/Src/nilm_acq.su ./Core/Src/nilm_dsp.cyclo ./Core/Src/nilm_dsp.d ./Core/Src/nilm_dsp.o ./Core/Src/nilm_dsp.su ./Core/Src/nilm_link.cyclo ./Core/Src/nilm_link.d ./Core/Src/nilm_link.o ./Core/Src/nilm_link.su ./Core/Src/stm32h5xx_hal_msp.cyclo ./Core/Src/stm32h5xx_hal_msp.d ./Core/Src/stm32h5xx_hal_msp.o ./Core/Src/stm32h5xx_hal_msp.su ./Core/Src/stm32h5xx_it.cyclo ./Core/Src/stm32h5xx_it.d ./Core/Src/stm32h5xx_it.o ./Core/Src/stm32h5xx_it.su ./Core/Src/syscalls.cyclo ./Core/Src/syscalls.d ./Core/Src/syscalls.o ./Core/Src/syscalls.su ./Core/Src/sysmem.cyclo ./Core/Src/sysmem.d ./Core/Src/sysmem.o ./Core/Src/sysmem.su ./Core/Src/system_stm32h5xx.cyclo ./Core/Src/system_stm32h5xx.d ./Core/Src/system_stm32h5xx.o ./Core/Src/system_stm32h5xx.su ./Core/Src/tim.cyclo ./Core/Src/tim.d ./Core/Src/tim.o ./Core/Src/tim.su ./Core/Src/usart.cyclo ./Core/Src/usart.d ./Core/Src/usart.o ./Core/Src/usart.su
+	-$(RM) ./Core/Src/adc.cyclo ./Core/Src/adc.d ./Core/Src/adc.o ./Core/Src/adc.su ./Core/Src/gpdma.cyclo ./Core/Src/gpdma.d ./Core/Src/gpdma.o ./Core/Src/gpdma.su ./Core/Src/gpio.cyclo ./Core/Src/gpio.d ./Core/Src/gpio.o ./Core/Src/gpio.su ./Core/Src/icache.cyclo ./Core/Src/icache.d ./Core/Src/icache.o ./Core/Src/icache.su ./Core/Src/main.cyclo ./Core/Src/main.d ./Core/Src/main.o ./Core/Src/main.su ./Core/Src/nilm_acq.cyclo ./Core/Src/nilm_acq.d ./Core/Src/nilm_acq.o ./Core/Src/nilm_acq.su ./Core/Src/nilm_dsp.cyclo ./Core/Src/nilm_dsp.d ./Core/Src/nilm_dsp.o ./Core/Src/nilm_dsp.su ./Core/Src/nilm_link.cyclo ./Core/Src/nilm_link.d ./Core/Src/nilm_link.o ./Core/Src/nilm_link.su ./Core/Src/nilm_raw.cyclo ./Core/Src/nilm_raw.d ./Core/Src/nilm_raw.o ./Core/Src/nilm_raw.su ./Core/Src/stm32h5xx_hal_msp.cyclo ./Core/Src/stm32h5xx_hal_msp.d ./Core/Src/stm32h5xx_hal_msp.o ./Core/Src/stm32h5xx_hal_msp.su ./Core/Src/stm32h5xx_it.cyclo ./Core/Src/stm32h5xx_it.d ./Core/Src/stm32h5xx_it.o ./Core/Src/stm32h5xx_it.su ./Core/Src/syscalls.cyclo ./Core/Src/syscalls.d ./Core/Src/syscalls.o ./Core/Src/syscalls.su ./Core/Src/sysmem.cyclo ./Core/Src/sysmem.d ./Core/Src/sysmem.o ./Core/Src/sysmem.su ./Core/Src/system_stm32h5xx.cyclo ./Core/Src/system_stm32h5xx.d ./Core/Src/system_stm32h5xx.o ./Core/Src/system_stm32h5xx.su ./Core/Src/tim.cyclo ./Core/Src/tim.d ./Core/Src/tim.o ./Core/Src/tim.su ./Core/Src/usart.cyclo ./Core/Src/usart.d ./Core/Src/usart.o ./Core/Src/usart.su
 
 .PHONY: clean-Core-2f-Src
 

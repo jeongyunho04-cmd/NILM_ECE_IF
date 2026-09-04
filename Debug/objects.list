@@ -6,6 +6,7 @@
 "./Core/Src/nilm_acq.o"
 "./Core/Src/nilm_dsp.o"
 "./Core/Src/nilm_link.o"
+"./Core/Src/nilm_raw.o"
 "./Core/Src/stm32h5xx_hal_msp.o"
 "./Core/Src/stm32h5xx_it.o"
 "./Core/Src/syscalls.o"

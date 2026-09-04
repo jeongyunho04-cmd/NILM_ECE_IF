@@ -1,0 +1,15 @@
+../Core/Src/nilm_raw.c:78:17:crc16_ccitt	32	static
+../Core/Src/nilm_raw.c:95:26:raw_hw_init	280	static,ignoring_inline_asm
+../Core/Src/nilm_raw.c:189:13:raw_puts	16	static
+../Core/Src/nilm_raw.c:214:12:cmd_get	16	static
+../Core/Src/nilm_raw.c:225:13:ring_reset	24	static,ignoring_inline_asm
+../Core/Src/nilm_raw.c:236:13:cmd_start	8	static
+../Core/Src/nilm_raw.c:248:13:cmd_stop	8	static
+../Core/Src/nilm_raw.c:262:13:cmd_status	184	static
+../Core/Src/nilm_raw.c:281:19:NILM_Raw_Init	8	static
+../Core/Src/nilm_raw.c:301:6:NILM_Raw_OnBlock	32	static
+../Core/Src/nilm_raw.c:341:6:NILM_Raw_Poll	144	static,ignoring_inline_asm
+../Core/Src/nilm_raw.c:441:6:NILM_Raw_IsBusy	4	static
+../Core/Src/nilm_raw.c:446:10:NILM_Raw_GetBurstCount	4	static
+../Core/Src/nilm_raw.c:458:6:USART2_IRQHandler	16	static
+../Core/Src/nilm_raw.c:481:6:GPDMA1_Channel6_IRQHandler	8	static
