@@ -32,6 +32,7 @@
 #include "nilm_acq.h"
 #include "nilm_dsp.h"
 #include "nilm_link.h"
+#include "nilm_raw.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -144,6 +145,21 @@ int main(void)
 
   /* USER CODE BEGIN BSP */
 
+  /* 유선(ST-Link VCP) 원시 파형 링크. USART1(WiFi)과 완전히 별개다.
+   *
+   * ** 반드시 BSP_COM_Init 뒤에 와야 한다 ** 둘 다 USART2 를 잡는데,
+   * BSP 는 115200 으로 세우고 이쪽은 2Mbaud + TX DMA 로 다시 세운다.
+   * 순서가 뒤집히면 BSP 가 나중에 115200 으로 되돌려 원시 링크가 죽는다.
+   *
+   * printf 경로는 건드리지 않았다. syscalls.c 의 _write 가 그대로 BSP
+   * 핸들로 내보내는데, 포트를 2Mbaud 로 다시 세웠으므로 같은 줄이 더 빨리
+   * 빠져나간다(같은 2ms 타임아웃 안에서). 원시 버스트가 도는 동안에는
+   * _write 가 스스로 건너뛴다 - 같은 USART2 라 끼어들면 프레임이 깨진다. */
+  if (NILM_Raw_Init() != HAL_OK)
+  {
+    /* 원시 링크가 없어도 측정과 WiFi 전송은 그대로 돈다 */
+  }
+
   /* -- Sample board code to send message over COM1 port ---- */
   printf("Welcome to STM32 world !\n\r");
 
@@ -177,6 +193,10 @@ int main(void)
     /* ESP 링크 상태머신 진행 (접속 절차 + 끊김 감지 + 자동 재접속).
      * 논블로킹이라 매 회 호출해도 루프를 붙잡지 않는다 */
     NILM_Link_Poll();
+
+    /* 유선 명령 처리 + 원시 파형 프레임 송출. 캡처 중이 아니면 거의
+     * 아무 일도 하지 않는다. */
+    NILM_Raw_Poll();
 
     /* 링크가 올라오거나 끊긴 순간에만 한 줄 알린다.
      * esp_reset(보레이트 재탐색 횟수)이 재접속마다 같이 오르면 ESP가

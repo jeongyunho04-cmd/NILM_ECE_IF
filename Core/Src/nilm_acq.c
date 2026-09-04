@@ -31,6 +31,7 @@
 #include "nilm_acq.h"
 #include "adc.h"
 #include "tim.h"
+#include "nilm_raw.h"   /* 요청 시 원시 파형을 유선으로 뽑는 기능 */
 
 #include <stdbool.h>
 
@@ -330,6 +331,11 @@ static void NILM_ProcessHalf(const uint32_t *src)
 
   blk->seq = s_seq++;
 
+  /* 원시 파형 캡처가 걸려 있으면 이 주기의 ADC 원본을 그대로 넘긴다.
+   * 캡처 중이 아니면 함수 첫 줄에서 바로 빠지므로 평소 부담은 없고,
+   * 캡처 중에도 하는 일은 2048바이트 memcpy(약 4us) 하나뿐이다.        */
+  NILM_Raw_OnBlock(src, blk->seq);
+
   /* 이전 블록을 메인 루프가 아직 안 가져갔으면 덮어쓰고 카운트만 남긴다 */
   if (s_ready != NULL)
   {
@@ -398,12 +404,17 @@ uint32_t NILM_GetOverrunCount(void)
   return s_dropped;
 }
 
-int16_t NILM_GetOffsetLowQ4(void)
+/* 추적 오프셋을 "8192 기준 편차 x 16" int16 으로.
+ * OFFSET_MAX_DEV(768) 로 클램프돼 있으므로 x16 해도 +/-12288 - int16 안. */
+static int16_t off_q4(float v)
 {
-  /* OFFSET_MAX_DEV(768) 로 클램프돼 있으므로 x16 해도 +/-12288 - int16 안. */
-  float d = (s_offset_low - (float)NILM_ADC_MID) * 16.0f;
+  float d = (v - (float)NILM_ADC_MID) * 16.0f;
   return (int16_t)((d >= 0.0f) ? (d + 0.5f) : (d - 0.5f));
 }
+
+int16_t NILM_GetOffsetLowQ4(void)  { return off_q4(s_offset_low);  }
+int16_t NILM_GetOffsetHighQ4(void) { return off_q4(s_offset_high); }
+int16_t NILM_GetOffsetVoltQ4(void) { return off_q4(s_offset_volt); }
 
 /* ------------------------------------------------------------------------- */
 /* HAL 콜백: GPDMA 반/전체 전송 완료, ADC 에러                                */

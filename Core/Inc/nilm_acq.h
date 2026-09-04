@@ -71,6 +71,12 @@ uint32_t NILM_GetOverrunCount(void);
  * 수신기에서 16으로 나누면 카운트 단위가 된다.                             */
 int16_t NILM_GetOffsetLowQ4(void);
 
+/* 나머지 두 채널의 추적 오프셋도 같은 단위(8192 기준 편차 x 16)로.
+ * 원시 파형 프레임(nilm_raw.c)이 세 값을 함께 실어 보내, 수신측이 펌웨어의
+ * 변환과 레인지 판정을 그대로 재현해 대조할 수 있게 한다.                  */
+int16_t NILM_GetOffsetHighQ4(void);
+int16_t NILM_GetOffsetVoltQ4(void);
+
 #ifdef __cplusplus
 }
 #endif

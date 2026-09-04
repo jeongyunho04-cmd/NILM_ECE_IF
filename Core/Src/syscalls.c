@@ -78,6 +78,7 @@ __attribute__((weak)) int _read(int file, char *ptr, int len)
 }
 
 #include "stm32h5xx_nucleo.h"
+#include "nilm_raw.h"   /* 원시 파형 전송 중에는 printf 를 막는다 */
 
 __attribute__((weak)) int _write(int file, char *ptr, int len)
 {
@@ -88,6 +89,15 @@ __attribute__((weak)) int _write(int file, char *ptr, int len)
   }
 
 #if (USE_BSP_COM_FEATURE > 0)
+  /* 원시 파형 버스트가 도는 동안에는 한 글자도 내보내지 않는다.
+   * COM1 은 nilm_raw.c 가 프레임을 DMA 로 밀어 넣는 USART2 와 같은 포트라,
+   * 여기서 끼어들면 그 프레임이 깨져 수신측이 통째로 버린다(0.7초짜리
+   * 버스트 하나에 10초 주기 진단 한 줄이 겹칠 확률이 낮지 않다).
+   * 버스트가 끝나면 평소대로 나간다.                                      */
+  if (NILM_Raw_IsBusy())
+  {
+    return len;
+  }
   if (hcom_uart[COM1].Instance != NULL)
   {
     /* 1글자씩 1000ms 블로킹 루프 대신, 전체 버퍼를 2ms 타임아웃으로 일괄 전송.
