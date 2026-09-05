@@ -173,15 +173,14 @@ int main(void)
   while (1)
   {
 
-    /* USER 버튼 = 위상 교정 트리거.
-     * 순저항 부하(백열등/히터 등)를 연결한 상태에서 누르면 약 2초간
-     * V-I 위상차를 평균해 현재 레인지의 교정값으로 저장한다 */
-    if (BspButtonState == BUTTON_PRESSED)
-    {
-      BspButtonState = BUTTON_RELEASED;
-      printf("phase cal started (keep resistive load connected)...\r\n");
-      NILM_DSP_StartPhaseCal();
-    }
+    /* USER 버튼은 더 이상 위상 교정을 걸지 않는다 (2026-09-05).
+     * 예전에는 누르면 그 자리에서 재교정해 nilm_dsp.h 의 상수를 덮었다.
+     * 순저항이 아닌 부하가 걸린 채 잘못 눌리면 교정값이 조용히 망가지고
+     * 리셋 전까지 Q1/pf 가 틀어지는데, 결과를 찍어 주지도 않아서 틀어진
+     * 것을 알아챌 방법조차 없었다. 어차피 실제 교정은 늘 CSV 의 phase_deg
+     * 잔차로 해 왔으므로(nilm_dsp.h 의 NILM_CAL_DEFAULT_* 주석 참조) 잃는
+     * 것도 없다. 이제 교정값을 바꾸는 유일한 경로는 그 상수다.
+     * 되살리려면 여기서 NILM_DSP_StartPhaseCal() 을 부르면 된다.        */
 
     /* 완성된 계통 1주기 블록을 DSP 파이프라인(DFT/PLL/전력계산)에 공급 */
     const NILM_Block *blk = NILM_GetBlock();

@@ -156,7 +156,7 @@ void NILM_DSP_Init(void)
 
   /* 실측해 둔 레인지별 위상 교정값을 넣는다(nilm_dsp.h 주석에 출처 있음).
    * 0은 "미교정"이라 건너뛴다 - 그래야 cal_applied가 교정된 레인지만
-   * 표시한다. 이후 USER 버튼 교정을 하면 그 결과가 이 값을 덮는다.       */
+   * 표시한다. 런타임에 이 값을 덮는 경로는 이제 없다(버튼 교정 삭제).   */
   if (NILM_CAL_DEFAULT_LOW_DEG != 0.0f)
   {
     NILM_DSP_SetPhaseCalDeg(NILM_RANGE_LOW, NILM_CAL_DEFAULT_LOW_DEG);
