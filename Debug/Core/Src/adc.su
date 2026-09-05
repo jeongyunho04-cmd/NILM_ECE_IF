@@ -1,4 +1,4 @@
 ../Core/Src/adc.c:34:6:MX_ADC1_Init	56	static
 ../Core/Src/adc.c:112:6:MX_ADC2_Init	40	static
-../Core/Src/adc.c:178:6:HAL_ADC_MspInit	368	static
-../Core/Src/adc.c:314:6:HAL_ADC_MspDeInit	16	static
+../Core/Src/adc.c:179:6:HAL_ADC_MspInit	368	static
+../Core/Src/adc.c:313:6:HAL_ADC_MspDeInit	16	static
