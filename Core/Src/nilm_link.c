@@ -883,6 +883,13 @@ static void build_frame(const NILM_Result *r, uint8_t *dst)
   s.flags            = (uint8_t)((r->pll_locked        ? 0x01u : 0x00u) |
                                  (r->phase_cal_applied ? 0x02u : 0x00u));
   s.over_cycle_map   = r->over_cycle_map;
+  /* 고차 전압 고조파(60초 창). DSP는 k=0..7 -> 17,19,...,31 로 색인한다 */
+  for (uint32_t k = 0u; k < NILM_HARM_HI_N; k++)
+  {
+    s.vh_hi_rms[k]  = r->vh_hi_rms[k];
+    s.vh_hi_cdeg[k] = deg_to_cdeg(r->vh_hi_deg[k]);
+  }
+  s.vh_hi_seq = r->vh_hi_seq;
   memcpy(&p[5], &s, sizeof(s));
 
   /* --- 주기별 104B x 30 --- */

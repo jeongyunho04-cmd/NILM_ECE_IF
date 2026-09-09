@@ -108,6 +108,18 @@ static uint32_t s_range_cnt[2];             /* 창 안의 LOW/HIGH 주기 수   
 static cplx_t   s_vhs_acc[N_HARM + 1u];
 static uint32_t s_vhs_blocks;
 
+/* 고차 전압 고조파(17,19,...,31): 60초 창 복소 누적.
+ * 만드는 방식은 위의 1~15차와 같고 창 길이만 다르다(nilm_dsp.h 주석 참조).
+ * 위상 기준이 될 기본파도 반드시 같은 창에서 모은다 - 다른 창의 기본파를
+ * 쓰면 두 창의 시점 차이가 그대로 위상에 실린다(vh_deg 주석과 같은 이유). */
+static float    s_rc_gain_hi[NILM_HARM_HI_N];
+static cplx_t   s_vhh_acc[NILM_HARM_HI_N];
+static cplx_t   s_vhh_v1;
+static uint32_t s_vhh_blocks;
+static float    s_vhh_rms[NILM_HARM_HI_N];   /* 마지막으로 완성된 창의 결과 */
+static float    s_vhh_deg[NILM_HARM_HI_N];
+static uint16_t s_vhh_seq;
+
 _Static_assert(NILM_DSP_VWIN_BLOCKS >= 1u &&
                NILM_DSP_VWIN_BLOCKS <= NILM_DSP_AVG_BLOCKS,
                "NILM_DSP_VWIN_BLOCKS must be within 1..NILM_DSP_AVG_BLOCKS");
@@ -151,6 +163,13 @@ void NILM_DSP_Init(void)
     float r = (float)h * 60.0f / NILM_RC_FC_HZ;
     s_rc_gain[h] = sqrtf(1.0f + r * r);
   }
+  /* 고차 전압 고조파용 RC 보상 계수 (h31에서 x1.538까지 커진다) */
+  for (uint32_t k = 0u; k < NILM_HARM_HI_N; k++)
+  {
+    float rr = (float)NILM_HARM_HI_ORDER(k) * 60.0f / NILM_RC_FC_HZ;
+    s_rc_gain_hi[k] = sqrtf(1.0f + rr * rr);
+  }
+
   /* PLL의 기준점: CubeMX가 설정한 명목 ARR을 기억해 둔다 */
   s_arr_nom = (float)__HAL_TIM_GET_AUTORELOAD(&htim3);
 
@@ -186,6 +205,23 @@ static void dft_harmonics(const float *x, cplx_t *out)
     out[h].re = re * (2.0f / (float)N_PTS);
     out[h].im = im * (2.0f / (float)N_PTS);
   }
+}
+
+/* 빈 h 하나만 DFT. 위 dft_harmonics 의 안쪽 루프와 같은 규약(피크 스케일).
+ * 고차 전압 고조파는 차수가 띄엄띄엄해서(17,19,..) 범위 루프가 안 맞는다.  */
+static cplx_t dft_bin(const float *x, uint32_t h)
+{
+  float re = 0.0f, im = 0.0f;
+  uint32_t idx = 0u;
+  for (uint32_t n = 0u; n < N_PTS; n++)
+  {
+    float xn = x[n];
+    re += xn * s_sin[(idx + (N_PTS / 4u)) & (N_PTS - 1u)];
+    im -= xn * s_sin[idx];
+    idx = (idx + h) & (N_PTS - 1u);
+  }
+  cplx_t out = { re * (2.0f / (float)N_PTS), im * (2.0f / (float)N_PTS) };
+  return out;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -299,6 +335,29 @@ static void cal_update(const NILM_Block *blk, const cplx_t *v1, const cplx_t *i1
 }
 
 /* ------------------------------------------------------------------------- */
+/* 고차 전압 고조파 60초 창이 다 차면 호출: 누적치 -> 스냅샷                  */
+/* ------------------------------------------------------------------------- */
+static void vh_high_publish(void)
+{
+  float inv  = 1.0f / (float)s_vhh_blocks;
+  float ang1 = atan2f(s_vhh_v1.im, s_vhh_v1.re);   /* 같은 창의 기본파 위상 */
+
+  for (uint32_t k = 0u; k < NILM_HARM_HI_N; k++)
+  {
+    float re = s_vhh_acc[k].re * inv;
+    float im = s_vhh_acc[k].im * inv;
+    /* |X|^2 -> rms = |X|/sqrt(2) (X는 피크 스케일). vh_rms 와 같은 규약 */
+    s_vhh_rms[k] = sqrtf(re * re + im * im) * 0.70711f;
+    s_vhh_deg[k] = wrap_pi(atan2f(im, re) -
+                           (float)NILM_HARM_HI_ORDER(k) * ang1) * 180.0f / PI_F;
+    s_vhh_acc[k].re = s_vhh_acc[k].im = 0.0f;
+  }
+  s_vhh_v1.re  = s_vhh_v1.im = 0.0f;
+  s_vhh_blocks = 0u;
+  s_vhh_seq++;
+}
+
+/* ------------------------------------------------------------------------- */
 /* 평균 창이 다 차면 호출: 누적치 -> 최종 NILM_Result 계산                    */
 /* ------------------------------------------------------------------------- */
 static void publish_result(void)
@@ -375,6 +434,15 @@ static void publish_result(void)
     p_total += 0.5f * (vh.re * ih.re + vh.im * ih.im);
   }
 
+  /* 고차 전압 고조파는 60초 창이라 발행 주기와 무관하게 마지막 스냅샷을
+   * 그대로 싣는다. 언제 갱신됐는지는 vh_hi_seq 로 알 수 있다.             */
+  for (uint32_t k = 0u; k < NILM_HARM_HI_N; k++)
+  {
+    r->vh_hi_rms[k] = s_vhh_rms[k];
+    r->vh_hi_deg[k] = s_vhh_deg[k];
+  }
+  r->vh_hi_seq = s_vhh_seq;
+
   r->p_w    = p_total;
   /* Q1 = Im{V1 x conj(I1)}/2, 전류 지상(유도성)일 때 양수가 되는 부호 */
   r->q1_var = 0.5f * (v1.im * i1.re - v1.re * i1.im);
@@ -432,6 +500,23 @@ void NILM_DSP_ProcessBlock(const NILM_Block *blk)
   {
     vh[h].re *= s_rc_gain[h];  vh[h].im *= s_rc_gain[h];
     ih[h].re *= s_rc_gain[h];  ih[h].im *= s_rc_gain[h];
+  }
+
+  /* 1b) 고차 전압 고조파(17,19,...,31)를 60초 창으로 따로 누적한다.
+   *     차수가 띄엄띄엄해 범위 루프가 안 맞으므로 빈마다 따로 돌린다.
+   *     PLL 이 풀리면 위상이 흔들려 복소평균의 진폭이 깎이는데, 이는 위의
+   *     1~15차 누적과 같은 성질이라 따로 게이트하지 않는다.                */
+  for (uint32_t k = 0u; k < NILM_HARM_HI_N; k++)
+  {
+    cplx_t z = dft_bin(blk->voltage, NILM_HARM_HI_ORDER(k));
+    s_vhh_acc[k].re += z.re * s_rc_gain_hi[k];
+    s_vhh_acc[k].im += z.im * s_rc_gain_hi[k];
+  }
+  s_vhh_v1.re += vh[1].re;
+  s_vhh_v1.im += vh[1].im;
+  if (++s_vhh_blocks >= NILM_VH_HIGH_BLOCKS)
+  {
+    vh_high_publish();
   }
 
   /* 2) PLL 갱신 (전압 기본파 위상 사용) */
